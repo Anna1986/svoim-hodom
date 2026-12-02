@@ -1,7 +1,7 @@
 import { formatTicketPrice } from '../money'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CATEGORIES, CATEGORY_ORDER, db, deleteTrip, eventTypeOf, type Category, type Item } from '../db'
+import { CATEGORIES, CATEGORY_ORDER, db, trashTrip, eventTypeOf, type Category, type Item } from '../db'
 import { formatDay, formatRangeShort, formatShort, plural, todayISO } from '../format'
 import { buildPlan, fittedDates, fitTripToTickets, tripCountdown, tripPhase } from '../trip'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -79,7 +79,7 @@ export default function TripView() {
 
   // Билеты могли прийти с другого устройства или появиться раньше этой функции — подгоняем даты.
   useEffect(() => {
-    if (!trip || !items || !access.canEdit) return
+    if (!trip || trip.trashedAt || !items || !access.canEdit) return
     const next = fittedDates(trip, items)
     if (next.startDate !== trip.startDate || next.endDate !== trip.endDate) void fitTripToTickets(trip.id)
   }, [trip, items, access.canEdit])
@@ -89,14 +89,15 @@ export default function TripView() {
     return <Empty icon="🤷"><p>Поездка не найдена.</p><Link to="/trips" className="btn">К поездкам</Link></Empty>
   }
 
+  if (trip.trashedAt) return <Empty icon="🗑️"><p>Поездка в корзине.</p><Link to="/settings/trash" className="btn">Открыть корзину</Link></Empty>
   const countdown = tripCountdown(trip)
   const { byDay, undated } = buildPlan(items)
   const today = todayISO()
   const nextKey = byDay.flatMap(([, ev]) => ev).find((e) => e.date >= today)?.key
 
   async function remove() {
-    if (!window.confirm(`Удалить поездку «${trip!.title}» вместе со всеми бронями и файлами?`)) return
-    await deleteTrip(trip!.id)
+    if (!window.confirm(`Переместить поездку «${trip!.title}» в корзину? Брони и файлы сохранятся.`)) return
+    await trashTrip(trip!.id)
     navigate('/trips', { replace: true })
   }
 
@@ -320,7 +321,7 @@ export default function TripView() {
         {access.canEdit && <Link to={`/trips/${trip.id}/edit`} className="btn">Изменить</Link>}
         {access.shared
           ? <button className="btn btn-danger" onClick={leave}>{leaving ? 'Точно выйти из поездки?' : 'Выйти из поездки'}</button>
-          : <button className="btn btn-danger" onClick={remove}>Удалить</button>}
+          : <button className="btn btn-danger" onClick={remove}>В корзину</button>}
       </div>
       {leaveErr && <div className="error">{leaveErr}</div>}
 

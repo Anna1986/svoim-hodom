@@ -63,7 +63,7 @@ function Welcome() {
 }
 
 export default function TripsList() {
-  const trips = useLiveQuery(() => db.trips.toArray(), [])
+  const trips = useLiveQuery(() => db.trips.filter(t => !t.trashedAt).toArray(), [])
   const sync = useSyncState()
   const sharedTrips = useSharedTrips()
   if (!trips) return null

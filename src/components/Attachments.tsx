@@ -1,12 +1,39 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addAttachments, db, type Attachment, type OwnerType } from '../db'
 import { formatSize } from '../format'
 
-function useObjectUrl(blob: Blob): string {
-  const url = useMemo(() => URL.createObjectURL(blob), [blob])
-  useEffect(() => () => URL.revokeObjectURL(url), [url])
-  return url
+function useObjectUrl(blob: Blob | undefined, mime?: string): { url: string; error: string } {
+  const [state, setState] = useState({ url: '', error: '' })
+  useEffect(() => {
+    let cancelled = false
+    let url = ''
+    setState({ url: '', error: '' })
+    void (async () => {
+      try {
+        if (!(blob instanceof Blob) || !blob.size) throw new Error('unavailable')
+        const body = await blob.arrayBuffer()
+        if (!body.byteLength) throw new Error('empty')
+        if (cancelled) return
+        url = URL.createObjectURL(new Blob([body], { type: mime || blob.type || 'application/octet-stream' }))
+        setState({ url, error: '' })
+      } catch {
+        if (!cancelled) setState({ url: '', error: 'Файл недоступен на этом устройстве. Подключитесь к интернету для синхронизации или откройте запись.' })
+      }
+    })()
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url) }
+  }, [blob, mime])
+  return state
+}
+
+/** Same local Blob/native PDF/image opening as the attachment list; no network needed. */
+export function LocalAttachmentLink({ a, className = '', children }: { a: Attachment; className?: string; children: React.ReactNode }) {
+  const { url, error } = useObjectUrl(a.blob, a.mime)
+  return <>
+    <a className={className} href={url || undefined} target="_blank" rel="noopener" aria-disabled={!url} onClick={(e) => { if (!url) e.preventDefault() }}>{children}</a>
+    {error && <p className="error small" role="alert">{error}</p>}
+    {!url && !error && <span className="muted small" role="status">Готовим файл…</span>}
+  </>
 }
 
 function fileIcon(mime: string): string {
@@ -25,7 +52,7 @@ function canShareFiles(): boolean {
 }
 
 function Tile({ a, readOnly }: { a: Attachment; readOnly: boolean }) {
-  const url = useObjectUrl(a.blob)
+  const { url, error } = useObjectUrl(a.blob, a.mime)
   const isImage = a.mime.startsWith('image/')
 
   async function share() {
@@ -42,16 +69,17 @@ function Tile({ a, readOnly }: { a: Attachment; readOnly: boolean }) {
 
   return (
     <li className="att">
-      <a href={url} target="_blank" rel="noopener" className="att-preview" title="Открыть">
+      <a href={url || undefined} target="_blank" rel="noopener" className="att-preview" title="Открыть">
         {isImage ? <img src={url} alt={a.name} /> : <span className="att-icon">{fileIcon(a.mime)}</span>}
       </a>
       <div className="att-info">
-        <a href={url} target="_blank" rel="noopener" className="att-name">{a.name}</a>
+        <a href={url || undefined} target="_blank" rel="noopener" className="att-name">{a.name}</a>
         <span className="att-size">{formatSize(a.size)}</span>
+        {error && <span className="error small" role="alert">{error}</span>}
       </div>
       <div className="att-actions">
         {canShareFiles() && <button type="button" className="icon-btn" onClick={share} aria-label="Поделиться или сохранить">⤴︎</button>}
-        <a className="icon-btn" href={url} download={a.name} aria-label="Скачать">⬇︎</a>
+        <a className="icon-btn" href={url || undefined} download={a.name} aria-label="Скачать">⬇︎</a>
         {!readOnly && <button type="button" className="icon-btn icon-danger" onClick={remove} aria-label="Удалить">✕</button>}
       </div>
     </li>

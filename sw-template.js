@@ -27,7 +27,8 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.includes('/assets/')) {
     event.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      // Hashed build assets are identical across Origin/encoding variants.
+      caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((res) => {
         if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()))
         return res
       })),

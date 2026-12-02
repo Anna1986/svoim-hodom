@@ -10,6 +10,7 @@ export interface Trip {
   startDate: string // YYYY-MM-DD или ''
   endDate: string
   notes: string
+  timeZone?: string // IANA, explicitly selected; existing wall times are never converted
   trashedAt?: number | null // recoverable deletion; keep all child records
   cover?: string // ключ обложки; пусто — подбирается автоматически по направлению
   createdAt: number
@@ -145,6 +146,8 @@ export interface Item {
   startTime: string // HH:MM, местное время, ''
   endDate: string
   endTime: string
+  timeZone?: string // IANA for start; transit never inherits the trip timezone
+  endTimeZone?: string // IANA for arrival/end; may differ from departure
   bookingRef: string
   ticketPrice?: TicketPrice // общая стоимость записи (жильё — за весь период), в минимальных единицах валюты
   eventType?: EventType // только для событий

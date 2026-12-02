@@ -1,3 +1,5 @@
+import { TimeZoneField } from '../components/TimeZoneField'
+import { validTimeZone } from '../day'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTripAccess } from '../members'
@@ -105,6 +107,7 @@ export default function ItemForm() {
     let ticketPrice: TicketPrice | undefined
     try { ticketPrice = parseTicketPrice(price, currency) }
     catch (e) { return setError((e as Error).message) }
+    if ([draft.timeZone, draft.endTimeZone].some((zone) => zone && !validTimeZone(zone))) return setError('Выберите корректный часовой пояс')
     setSaving(true)
     const clean: Draft = {
       ...draft,
@@ -232,7 +235,15 @@ export default function ItemForm() {
             )}
           </div>
         )}
-        {cfg.withTime && <p className="hint-text">Время указывайте местное — как в билете или брони.</p>}
+        {cfg.withTime && <>
+          <p className="hint-text">Время указывайте местное — как в билете или брони.</p>
+          <details className="day-zone-settings">
+            <summary>Часовые пояса для «Моего дня»</summary>
+            <TimeZoneField label="Часовой пояс начала" value={draft.timeZone || ''} onChange={(zone) => set('timeZone', zone)} emptyLabel={['flight', 'transport'].includes(draft.category) ? 'Не указан' : 'Как в поездке'} />
+            {cfg.end && <TimeZoneField label="Часовой пояс окончания" value={draft.endTimeZone || ''} onChange={(zone) => set('endTimeZone', zone)} emptyLabel={['flight', 'transport'].includes(draft.category) ? 'Не указан' : 'Как у начала / поездки'} />}
+            <p className="hint-text">Без известного часового пояса обратный отсчёт не отображается. Для транспорта оба пояса задаются отдельно.</p>
+          </details>
+        </>}
 
         {cfg.ref && (
           <label className="field">

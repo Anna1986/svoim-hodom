@@ -1,3 +1,5 @@
+import { TimeZoneField } from '../components/TimeZoneField'
+import { validTimeZone } from '../day'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTripAccess } from '../members'
@@ -5,8 +7,8 @@ import { db, newId, type Trip } from '../db'
 import { PageHeader } from '../components/ui'
 import { autoCoverKey, COVERS, savedCoverKey } from '../covers'
 
-type Draft = Pick<Trip, 'title' | 'destination' | 'startDate' | 'endDate' | 'notes'> & { cover: string }
-const EMPTY: Draft = { title: '', destination: '', startDate: '', endDate: '', notes: '', cover: '' }
+type Draft = Pick<Trip, 'title' | 'destination' | 'startDate' | 'endDate' | 'notes'> & { cover: string; timeZone: string }
+const EMPTY: Draft = { title: '', destination: '', startDate: '', endDate: '', notes: '', cover: '', timeZone: '' }
 
 export default function TripForm() {
   const { id } = useParams()
@@ -21,7 +23,7 @@ export default function TripForm() {
     if (!id) return
     db.trips.get(id).then((t) => {
       if (!t) return navigate('/trips', { replace: true })
-      setDraft({ title: t.title, destination: t.destination, startDate: t.startDate, endDate: t.endDate, notes: t.notes, cover: savedCoverKey(t.cover) })
+      setDraft({ title: t.title, destination: t.destination, startDate: t.startDate, endDate: t.endDate, notes: t.notes, cover: savedCoverKey(t.cover), timeZone: t.timeZone || '' })
       setLoaded(true)
     })
   }, [id, navigate])
@@ -34,6 +36,7 @@ export default function TripForm() {
     if (!title) return setError('Введите название или направление поездки')
     if (draft.startDate && draft.endDate && draft.endDate < draft.startDate)
       return setError('Дата возвращения не может быть раньше даты начала')
+    if (draft.timeZone && !validTimeZone(draft.timeZone)) return setError('Выберите корректный часовой пояс поездки')
     const clean = { ...draft, title, destination: draft.destination.trim(), notes: draft.notes.trim() }
     const now = Date.now()
     if (id) {
@@ -73,6 +76,8 @@ export default function TripForm() {
           </label>
         </div>
         <p className="hint-text hint-tight">Даты подстраиваются под билеты на самолёт и поезд: когда есть билеты туда и обратно, поездка будет точно по ним.</p>
+        <TimeZoneField label="Часовой пояс поездки" value={draft.timeZone} onChange={(zone) => set('timeZone', zone)} />
+        <p className="hint-text">Нужен для «Моего дня» и обратного отсчёта. Время в билетах не изменяется. Для перелётов и поездов укажите пояса отправления и прибытия в самой записи.</p>
         <label className="field">
           <span>Заметки</span>
           <textarea rows={4} value={draft.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Что взять, важные контакты, идеи" />

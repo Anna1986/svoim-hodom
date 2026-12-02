@@ -1,3 +1,4 @@
+import Trash from './pages/Trash'
 import { useEffect } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import TripsList from './pages/TripsList'
@@ -94,6 +95,7 @@ export default function App() {
           <Route path="/items/:itemId" element={<ItemView />} />
           <Route path="/items/:itemId/edit" element={<ItemForm />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/trash" element={<Trash />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/join/:token" element={<Join />} />

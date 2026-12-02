@@ -10,6 +10,7 @@ export interface Trip {
   startDate: string // YYYY-MM-DD или ''
   endDate: string
   notes: string
+  trashedAt?: number | null // recoverable deletion; keep all child records
   cover?: string // ключ обложки; пусто — подбирается автоматически по направлению
   createdAt: number
   updatedAt: number
@@ -249,4 +250,11 @@ export async function requestPersistentStorage() {
   } catch {
     /* не критично */
   }
+}
+
+export async function trashTrip(id: string) {
+  await db.trips.update(id, { trashedAt: Date.now(), updatedAt: Date.now() })
+}
+export async function restoreTrip(id: string) {
+  await db.trips.update(id, { trashedAt: null, updatedAt: Date.now() })
 }

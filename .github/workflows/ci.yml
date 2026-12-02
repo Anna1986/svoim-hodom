@@ -23,3 +23,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Test trash with isolated browser storage
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/travel-vite.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/trash.mjs

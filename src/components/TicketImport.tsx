@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { isAdmin } from '../admin'
 import { useSyncState } from '../sync'
-import { ImportError, IMPORT_MESSAGES, readTicket, readTicketWithAi } from '../ticketImport'
+import { ImportError, IMPORT_MESSAGES, isPdf, readTicket, readTicketWithAi } from '../ticketImport'
 import type { ParsedTicket } from '../ticketParse'
 
 export type ImportResult = { file: File; parsed: ParsedTicket | null; error: string; ai?: boolean }
@@ -37,8 +37,9 @@ export function TicketImport({ onResult, big = false }: { onResult: (r: ImportRe
           if (parsed) return resultHandler.current({ file, parsed, error: '', ai: true })
           aiError = 'ИИ не нашёл реквизитов.'
         } catch (e) {
-          aiError = e instanceof Error ? e.message : 'ИИ не смог прочитать PDF.'
+          aiError = e instanceof Error ? e.message : 'ИИ не смог прочитать файл.'
         }
+        if (!isPdf(file)) return resultHandler.current({ file, parsed: null, error: aiError, ai: true })
       }
       try {
         resultHandler.current({ file, parsed: await readTicket(file), error: aiError, ai: mode === 'ai' })
@@ -68,10 +69,10 @@ export function TicketImport({ onResult, big = false }: { onResult: (r: ImportRe
         <label className={`ticket-import ${busy ? 'is-busy' : ''}`}>
           <span className="ticket-import-icon">{busy === 'ai' ? '⏳' : '✨'}</span>
           <span className="ticket-import-text">
-            <b>{busy === 'ai' ? 'Распознаю PDF…' : 'Распознать PDF с ИИ'}</b>
-            <small>Подходит и для сканов до 8 МБ. При выборе файла PDF отправится в OpenAI.</small>
+            <b>{busy === 'ai' ? 'Распознаю файл…' : 'Распознать файл с ИИ'}</b>
+            <small>PDF до 8 МБ, фото или скриншот. При выборе файл будет обработан в OpenAI.</small>
           </span>
-          <input type="file" accept="application/pdf,.pdf" hidden disabled={!!busy}
+          <input type="file" accept="application/pdf,.pdf,image/*,.heic,.heif,.avif,.tif,.tiff" hidden disabled={!!busy}
             onChange={(e) => { const f = e.target.files?.[0]; void pick(f, 'ai').finally(() => { e.target.value = '' }) }} />
         </label>
       )}

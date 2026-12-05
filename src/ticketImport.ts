@@ -1,3 +1,4 @@
+import { supabase } from './supabase'
 import { parseTicket, type ParsedTicket } from './ticketParse'
 
 /** Текст из файла билета: PDF (с текстовым слоем), текст или письмо. */
@@ -70,3 +71,17 @@ export async function readTicket(file: File): Promise<ParsedTicket> {
 let pending: { file: File; parsed: ParsedTicket | null; error: string } | null = null
 export function setPendingImport(p: typeof pending) { pending = p }
 export function takePendingImport() { const p = pending; pending = null; return p }
+
+export async function readTicketWithAi(file: File): Promise<ParsedTicket | null> {
+  if (file.size > 8 * 1024 * 1024) throw new Error('ИИ распознаёт PDF размером до 8 МБ.')
+  const { data, error } = await supabase.functions.invoke<{ parsed: ParsedTicket | null }>('recognize-ticket', {
+    body: file,
+    headers: { 'Content-Type': 'application/pdf' },
+  })
+  if (error || !data) {
+    const code = error?.context instanceof Response ? (await error.context.json().catch(() => null))?.error : null
+    if (code === 'unconfigured') throw new Error('ИИ-распознавание ожидает подключения OpenAI.')
+    throw new Error('ИИ не смог прочитать PDF.')
+  }
+  return data.parsed
+}

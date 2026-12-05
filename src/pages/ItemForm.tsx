@@ -57,7 +57,8 @@ export default function ItemForm() {
     const order: (keyof ParsedFields)[] = ['title', 'eventType', 'place', 'placeTo', 'startDate', 'startTime', 'endDate', 'endTime', 'bookingRef', 'notes']
     for (const k of order) {
       const v = r.parsed.fields[k]
-      if (!v || (onlyEmpty && next[k])) continue
+      if (!v || ((onlyEmpty || r.ai) && next[k])) continue
+      if (r.ai && k === 'eventType' && draft.category !== 'voucher') continue
       if (k === 'notes' && next.notes) next.notes = `${next.notes}\n${v}`
       else (next as Record<string, unknown>)[k] = v
       if (k === 'place') next.placeLL = undefined
@@ -67,8 +68,8 @@ export default function ItemForm() {
     setDraft(next)
     setImportNote(
       filled.length
-        ? { text: `Из файла заполнено: ${[...new Set(filled)].join(', ')}. Проверьте перед сохранением.`, warn: false }
-        : { text: 'В файле не нашлось реквизитов — заполните поля вручную.' + (itemId ? '' : ' Файл прикреплён к записи.'), warn: true },
+        ? { text: `${r.error ? r.error + ' ' : ''}Из файла заполнено: ${[...new Set(filled)].join(', ')}. Проверьте перед сохранением.`, warn: !!r.error }
+        : { text: [r.error, 'Проверьте поля и при необходимости заполните их вручную.', itemId ? '' : 'Файл прикреплён к записи.'].filter(Boolean).join(' '), warn: true },
     )
   }
 

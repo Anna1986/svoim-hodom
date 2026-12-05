@@ -613,7 +613,9 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 
 /* ---------- Распознавание билетов ---------- */
 .ticket-import { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--primary-soft); color: var(--text); cursor: pointer; border: 1.5px dashed #b9cdf5; }
-.ticket-import-big { padding: 16px 18px; margin-bottom: 18px; border-radius: var(--radius); }
+.ticket-import-options { display: grid; gap: 8px; }
+.ticket-import-big { margin-bottom: 18px; }
+.ticket-import-big .ticket-import { padding: 16px 18px; border-radius: var(--radius); }
 .ticket-import.is-busy { opacity: 0.7; cursor: progress; }
 .ticket-import-icon { font-size: 28px; flex: none; }
 .ticket-import-big .ticket-import-icon { font-size: 34px; }

@@ -1,9 +1,14 @@
+import { supabase } from './supabase'
 import { parseTicket, type ParsedTicket } from './ticketParse'
+
+export function isPdf(file: File): boolean {
+  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+}
 
 /** Текст из файла билета: PDF (с текстовым слоем), текст или письмо. */
 export async function fileText(file: File): Promise<string> {
   const name = file.name.toLowerCase()
-  if (file.type === 'application/pdf' || name.endsWith('.pdf')) return pdfText(file)
+  if (isPdf(file)) return pdfText(file)
   if (file.type.startsWith('text/') || /\.(txt|eml|html?)$/.test(name)) {
     const raw = await file.text()
     return /<html|<body|<div|<td/i.test(raw)
@@ -70,3 +75,64 @@ export async function readTicket(file: File): Promise<ParsedTicket> {
 let pending: { file: File; parsed: ParsedTicket | null; error: string } | null = null
 export function setPendingImport(p: typeof pending) { pending = p }
 export function takePendingImport() { const p = pending; pending = null; return p }
+
+const maxUploadBytes = 8 * 1024 * 1024
+const photoMimeTypes: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  heic: 'image/heic', heif: 'image/heif', avif: 'image/avif', gif: 'image/gif',
+  bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
+}
+
+async function photoForAi(file: File): Promise<Blob> {
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const type = photoMimeTypes[extension] ?? file.type
+  if (!type.startsWith('image/') || type === 'image/svg+xml') {
+    throw new Error('Для ИИ-распознавания выберите PDF, фото или скриншот.')
+  }
+  if (file.size > 32 * 1024 * 1024) throw new Error('Фото больше 32 МБ. Уменьшите его и выберите снова.')
+  const source = file.type === type ? file : file.slice(0, file.size, type)
+  const url = URL.createObjectURL(source)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('empty image')
+
+    // Передаём снимок без метаданных исходного файла и сохраняем исходник как вложение.
+    const scale = Math.min(1, 3200 / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    try {
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('canvas unavailable')
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const photo = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94))
+      if (photo?.type !== 'image/jpeg' || photo.size > maxUploadBytes) throw new Error('invalid JPEG')
+      return photo
+    } finally {
+      canvas.width = canvas.height = 0
+    }
+  } catch {
+    throw new Error('Браузер не смог открыть это фото. Сохраните его как JPG или PNG и попробуйте снова.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+export async function readTicketWithAi(file: File): Promise<ParsedTicket | null> {
+  const upload = isPdf(file) ? file : await photoForAi(file)
+  if (upload.size > maxUploadBytes) throw new Error('ИИ распознаёт PDF размером до 8 МБ.')
+  const { data, error } = await supabase.functions.invoke<{ parsed: ParsedTicket | null }>('recognize-ticket', {
+    body: upload,
+    headers: { 'Content-Type': isPdf(file) ? 'application/pdf' : upload.type },
+  })
+  if (error || !data) {
+    const code = error?.context instanceof Response ? (await error.context.json().catch(() => null))?.error : null
+    if (code === 'unconfigured') throw new Error('ИИ-распознавание ожидает подключения OpenAI.')
+    throw new Error('ИИ не смог прочитать файл.')
+  }
+  return data.parsed
+}

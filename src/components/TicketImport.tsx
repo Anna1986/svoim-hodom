@@ -34,9 +34,9 @@ export function TicketImport({ onResult, big = false }: { onResult: (r: ImportRe
       <span className="ticket-import-icon">{busy ? '⏳' : '📄'}</span>
       <span className="ticket-import-text">
         <b>{busy ? 'Читаю файл…' : big ? 'Загрузить билет или бронь' : 'Заполнить из файла билета'}</b>
-        <small>PDF из письма — поля заполнятся сами, файл прикрепится к записи</small>
+        <small>PDF, фото или скриншот. Распознавание на устройстве.</small>
       </span>
-      <input type="file" accept="application/pdf,.pdf,image/*,.txt,.eml,.html" hidden disabled={busy}
+      <input type="file" accept="application/pdf,.pdf,image/*,.heic,.heif,.txt,.eml,.html" hidden disabled={busy}
         onChange={(e) => { const f = e.target.files?.[0]; void pick(f).finally(() => { e.target.value = '' }) }} />
     </label>
   )

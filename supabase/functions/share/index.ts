@@ -62,6 +62,7 @@ Deno.serve(async (req) => {
     });
 
     const trip = { ...(tripRow.data as Record<string, unknown>) };
+    delete trip.packingList;
     if (!details) trip.notes = "";
 
     // Файлы — только если разрешено; ссылки действуют 2 часа

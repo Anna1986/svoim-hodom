@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import vm from 'node:vm'
 
-test('share endpoint hides price for plan-only links and retains it with details', async () => {
+test('share endpoint keeps checklist private and exposes price only with details', async () => {
   let details = false, handler
+  const trip = { id: 'trip', notes: 'secret', packingList: [{ id: 'packing-1', name: 'Зарядка', packed: true }] }
   const price = { amountMinor: 123450, currency: 'RUB' }
   const item = { id: 'ticket', tripId: 'trip', ticketPrice: price, notes: 'private', bookingRef: 'PNR', link: 'https://example.com' }
   const admin = {
@@ -13,7 +14,7 @@ test('share endpoint hides price for plan-only links and retains it with details
       let kind
       const q = {
         select() { return q }, eq(key, value) { if (key === 'kind') kind = value; return q }, in() { return q },
-        maybeSingle: async () => ({ data: table === 'shares' ? { user_id: 'owner', trip_id: 'trip', include_details: details } : { data: { id: 'trip', notes: 'secret' } } }),
+        maybeSingle: async () => ({ data: table === 'shares' ? { user_id: 'owner', trip_id: 'trip', include_details: details } : { data: trip } }),
         then(resolve) { return Promise.resolve({ data: kind === 'item' ? [{ data: item }] : [] }).then(resolve) },
       }
       return q
@@ -29,8 +30,11 @@ test('share endpoint hides price for plan-only links and retains it with details
   const plan = await (await handler(request())).json()
   assert.equal(Object.hasOwn(plan.items[0], 'ticketPrice'), false)
   assert.equal(plan.items[0].notes, '')
+  assert.equal(Object.hasOwn(plan.trip, 'packingList'), false)
   assert.equal(item.ticketPrice, price, 'response sanitization must not mutate stored data')
   details = true
   const full = await (await handler(request())).json()
   assert.deepEqual(full.items[0].ticketPrice, price)
+  assert.equal(Object.hasOwn(full.trip, 'packingList'), false)
+  assert.equal(trip.packingList.length, 1)
 })

@@ -3,6 +3,12 @@ import type { TicketPrice } from './money'
 
 /* ---------------- Поездки ---------------- */
 
+export interface PackingItem {
+  id: string
+  name: string
+  packed: boolean
+}
+
 export interface Trip {
   id: string
   title: string
@@ -10,6 +16,7 @@ export interface Trip {
   startDate: string // YYYY-MM-DD или ''
   endDate: string
   notes: string
+  packingList?: PackingItem[]
   timeZone?: string // IANA, explicitly selected; existing wall times are never converted
   trashedAt?: number | null // recoverable deletion; keep all child records
   cover?: string // ключ обложки; пусто — подбирается автоматически по направлению

@@ -72,8 +72,10 @@ export default function TripsList() {
   return (
     <>
       <Brand />
-      <PageHeader title="Поездки">
-        <Link to="/trips/new" className="btn btn-primary hide-mobile">+ Новая поездка</Link>
+      <PageHeader title="Поездки" className="trips-list-header">
+        <Link to="/trips/new" className="btn btn-primary new-trip-button hide-mobile">
+          <span aria-hidden="true">+</span> Новая поездка
+        </Link>
       </PageHeader>
       {sync.ready && !sync.user && (
         <Link to="/settings" className="banner">☁️ Сохраните поездки в аккаунте — чтобы не потерять их и открыть на другом устройстве →</Link>

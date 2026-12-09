@@ -12,6 +12,7 @@ import { useSyncState } from '../sync'
 import { Empty, Linkify } from '../components/ui'
 import { coverFor } from '../covers'
 import { CatIcon, IconBack, IconCalendar, IconChevron, IconClock, IconList, IconPin, IconTicket } from '../components/icons'
+import { PackingList } from '../components/PackingList'
 import { PlanCalendar } from '../components/PlanCalendar'
 import { prettyStation } from '../stations'
 import type { PlanEvent } from '../trip'
@@ -56,7 +57,8 @@ export default function TripView() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   // Слева — «Брони и билеты» (по умолчанию), справа — план
-  const tab = params.get('tab') === 'plan' ? 'plan' : 'folders'
+  const requestedTab = params.get('tab')
+  const tab = requestedTab === 'plan' || requestedTab === 'packing' ? requestedTab : 'folders'
   const view = params.get('view') === 'calendar' ? 'calendar' : params.get('view') === 'map' ? 'map' : 'list'
   const folder = params.get('folder') as Category | null
 
@@ -170,14 +172,19 @@ export default function TripView() {
         <Link to="/settings" className="banner">☁️ Сохраните поездку в аккаунте — чтобы не потерять её и открыть на другом устройстве →</Link>
       )}
 
-      <div className="tabs" role="tablist">
-        <button role="tab" className={`tab ${tab === 'folders' ? 'tab-active' : ''}`} onClick={() => setParams({}, { replace: true })}>
+      <div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
+        <button role="tab" aria-selected={tab === 'folders'} className={`tab ${tab === 'folders' ? 'tab-active' : ''}`} onClick={() => setParams({}, { replace: true })}>
           <IconTicket size={20} /> Брони и билеты
         </button>
-        <button role="tab" className={`tab ${tab === 'plan' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'plan', ...(view !== 'list' ? { view } : {}) }, { replace: true })}>
+        <button role="tab" aria-selected={tab === 'plan'} className={`tab ${tab === 'plan' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'plan', ...(view !== 'list' ? { view } : {}) }, { replace: true })}>
           <IconCalendar size={20} /> План
         </button>
+        <button role="tab" aria-selected={tab === 'packing'} className={`tab ${tab === 'packing' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'packing' }, { replace: true })}>
+          <IconList size={20} /> Взять с собой
+        </button>
       </div>
+
+      {tab === 'packing' && <PackingList key={trip.id} trip={trip} canEdit={access.canEdit} />}
 
       {tab === 'plan' && (
         items.length === 0 ? (

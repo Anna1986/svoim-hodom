@@ -52,14 +52,14 @@ function Welcome() {
   return (
     <div className="welcome">
       <div className="welcome-brand"><img src={LOGO} alt="" /> Своим ходом</div>
-      <h1 className="welcome-title">Вся поездка — в одном месте</h1>
+      <h1 className="welcome-title">Всё путешествие — в одном месте</h1>
       <p className="welcome-sub">Билеты, брони и план по дням вместо поиска по почте и чатам.</p>
-      <Link to="/trips/new" className="btn btn-primary welcome-cta">Создать поездку</Link>
+      <Link to="/trips/new" className="btn btn-primary welcome-cta">Спланировать путешествие</Link>
       <p className="muted small welcome-note">Это 5 минут и без регистрации</p>
       <ul className="welcome-benefits">
         <li><span>📄</span><div><b>Загрузите билет</b>Рейс, даты и адреса заполнятся сами</div></li>
         <li><span>🗺️</span><div><b>План и карта — автоматически</b>Всё по дням и на карте, даже без интернета</div></li>
-        <li><span>👥</span><div><b>Вместе с друзьями</b>Поделитесь поездкой или планируйте её вдвоём</div></li>
+        <li><span>👥</span><div><b>Вместе с друзьями</b>Планируйте путешествие вместе или поделитесь маршрутом</div></li>
       </ul>
       <p className="welcome-trust">Бесплатно · без рекламы · работает без интернета</p>
       <Link to="/settings" className="link welcome-login">У меня уже есть аккаунт — войти</Link>

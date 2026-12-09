@@ -46,11 +46,11 @@ export default function Join() {
 
   return (
     <>
-      <PageHeader title="Приглашение в поездку" />
+      <PageHeader title="Приглашение в путешествие" />
       <div className="invite-card">
         <div className="invite-title">{info.title}</div>
         <p>
-          {info.owner_name ? <><b>{info.owner_name}</b> приглашает вас в поездку.</> : 'Вас приглашают в поездку.'}{' '}
+          {info.owner_name ? <><b>{info.owner_name}</b> приглашает вас в путешествие.</> : 'Вас приглашают в путешествие.'}{' '}
           {info.role === 'editor'
             ? 'Вы сможете смотреть её и добавлять свои брони, билеты и события.'
             : 'Вы сможете смотреть план, брони и билеты.'}

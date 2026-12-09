@@ -162,7 +162,7 @@ export default function TripView() {
       </header>
       <div className="trip-shortcuts">
         <Link to={`/trips/${trip.id}/today`} className="btn btn-soft">☀️ Мой день — план на сегодня</Link>
-        <Link to={`/trips/${trip.id}/budget`} className="btn btn-soft">💰 Бюджет поездки</Link>
+        <Link to={`/trips/${trip.id}/budget`} className="btn btn-soft">💰 Бюджет</Link>
       </div>
 
       {access.shared && (
@@ -250,7 +250,7 @@ export default function TripView() {
       {tab === 'folders' && folder === 'route' && (
         <section>
           <button className="back back-btn" onClick={() => setParams({}, { replace: true })}>← Все брони и билеты</button>
-          <h2 className="folder-heading"><CatIcon c="route" size={48} /> Маршрут поездки</h2>
+          <h2 className="folder-heading"><CatIcon c="route" size={48} /> Маршрут</h2>
           {byDay.length === 0 ? (
             <p className="muted">Маршрут соберётся сам из билетов, жилья и событий с датами.</p>
           ) : (

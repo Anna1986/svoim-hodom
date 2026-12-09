@@ -32,7 +32,7 @@ export function MembersSheet({ tripId, title, access, onClose }: { tripId: strin
     try {
       const url = inviteUrl(await getInvite(tripId, role))
       setLink(url); setInvites(true)
-      const text = `Присоединяйтесь к поездке «${title}»`
+      const text = `Присоединяйтесь к путешествию «${title}»`
       if (navigator.share) {
         try { await navigator.share({ title, text, url }) } catch { /* закрыли окно */ }
       } else {

@@ -20,7 +20,7 @@ export default function TripBudget() {
   const budget = tripBudget(trip.id, items)
   const groups = [...budget.groups].sort((a, b) => CATEGORY_ORDER.indexOf(a.category as Category) - CATEGORY_ORDER.indexOf(b.category as Category))
   return <>
-    <PageHeader title="Бюджет поездки" back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`} />
+    <PageHeader title="Бюджет" back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`} />
     <section className="budget-summary" aria-label="Итоговая стоимость">
       <h2>Итоговая стоимость</h2>
       {budget.totals.length ? <div className="budget-total"><Amounts totals={budget.totals} /></div> : <p className="muted">Стоимость пока не указана.</p>}

@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
-export function PageHeader({ title, back, backLabel = '← Назад', children }: {
+export function PageHeader({ title, back, backLabel = '← Назад', className = '', children }: {
   title: ReactNode
   back?: string
   backLabel?: string
+  className?: string
   children?: ReactNode
 }) {
   return (
-    <header className={`page-header ${back ? 'page-header-sub' : ''}`}>
+    <header className={`page-header ${back ? 'page-header-sub' : ''} ${className}`}>
       {back && <Link to={back} className="back">{backLabel}</Link>}
       <div className="title-row">
         <h1>{title}</h1>
@@ -28,7 +29,7 @@ export function Empty({ icon, children }: { icon: string; children: ReactNode })
 }
 
 export function Fab({ to, label }: { to: string; label: string }) {
-  return <Link to={to} className="fab" aria-label={label}>+</Link>
+  return <Link to={to} className="fab show-mobile" aria-label={label}>+</Link>
 }
 
 export function CopyValue({ value }: { value: string }) {

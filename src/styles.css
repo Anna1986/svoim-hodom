@@ -347,10 +347,6 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
   box-shadow: 0 3px 8px rgba(37, 99, 235, 0.18);
 }
 .new-trip-button span { font-size: 1.2em; line-height: 1; }
-@media (min-width: 1100px) {
-  /* Строка заголовка заканчивается у правого края первой колонки карточек. */
-  .trips-list-header .title-row { max-width: calc((100% - 12px) / 2); }
-}
 .btn-soft { background: var(--primary-soft); }
 .fab { background: linear-gradient(180deg, #3b82f6, #1d4ed8); width: 64px; height: 64px; font-size: 2.1rem; font-weight: 300; }
 
@@ -473,7 +469,36 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .trip-card-body { height: 100%; justify-content: center; padding: 14px 16px; max-width: 74%; gap: 4px; }
 .trip-card-title { font-size: 1.25rem; }
 @media (min-width: 768px) { .trip-card { aspect-ratio: 3 / 1; } .trip-card-body { padding: 20px 26px; max-width: 58%; } }
-@media (min-width: 1100px) { .trip-card { aspect-ratio: 2.4 / 1; } }
+.trips-column .cover-img { object-position: var(--trip-cover-position, center); }
+
+.trips-layout { display: grid; }
+.trips-column { min-width: 0; }
+.trips-overview { display: none; }
+@media (min-width: 1100px) {
+  .trips-layout { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .trips-column .cards { grid-template-columns: minmax(0, 1fr); }
+  .trips-column .trip-card { aspect-ratio: auto; min-height: 155px; border-radius: 17px; }
+  .trips-column .trip-card-body { min-height: inherit; max-width: 80%; padding: 18px 22px; overflow-wrap: anywhere; }
+  .trips-column .cover-img { object-position: center 22%; filter: saturate(.78); }
+  .trips-column .cover-fade {
+    background: linear-gradient(90deg, #fbfdfffa 0%, #fbfdffeb 32%, #fbfdff94 56%, transparent 85%);
+  }
+  .trips-overview { display: grid; min-width: 0; gap: 14px; }
+  .trips-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 17px; padding: 17px; }
+  .trips-panel h2 { font-size: 1.12rem; margin: 0; }
+  .trips-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+  .trips-panel-trip { margin: 4px 0 12px; overflow-wrap: anywhere; }
+  .trips-preview-events { list-style: none; margin: 0 0 12px; padding: 0; }
+  .trips-preview-events li { border-top: 1px solid var(--border); }
+  .trips-preview-events a { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; padding: 9px 0; font-size: .9rem; }
+  .trips-preview-events small { display: block; margin-top: 2px; }
+  .trips-preview-events strong { overflow-wrap: anywhere; }
+  .trips-preview-time { color: var(--primary); font-weight: 600; font-size: .78rem; }
+  .trips-panel .btn { gap: 6px; font-size: .85rem; }
+  .trips-preview-links a { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; font-size: .9rem; }
+  .trips-preview-links a + a { border-top: 1px solid var(--border); padding-bottom: 0; }
+  .trips-preview-links svg { color: var(--primary); }
+}
 
 /* ---------- Выбор обложки ---------- */
 .cover-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }

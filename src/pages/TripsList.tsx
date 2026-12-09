@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Trip } from '../db'
@@ -10,6 +11,9 @@ import { IconCalendar, IconClock, IconPin } from '../components/icons'
 import { useSyncState } from '../sync'
 import { useSharedTrips } from '../members'
 import { InvitedEvents } from '../components/InvitedEvents'
+import { TripsOverview } from '../components/TripsOverview'
+
+const WIDE_TRIPS = '(min-width: 1100px)'
 
 const SECTIONS: { phase: Phase; title: string }[] = [
   { phase: 'current', title: 'Сейчас' },
@@ -21,9 +25,10 @@ const SECTIONS: { phase: Phase; title: string }[] = [
 function TripCard({ t, shared }: { t: Trip; shared: boolean }) {
   const countdown = tripCountdown(t)
   const phase = tripPhase(t)
+  const cover = coverFor(t)
   return (
     <Link to={`/trips/${t.id}`} className={`trip-card trip-${phase}`}>
-      <img className="cover-img" src={coverFor(t).src} alt="" loading="lazy" style={{ objectPosition: coverFor(t).position }} />
+      <img className="cover-img" src={cover.src} alt="" loading="lazy" style={{ '--trip-cover-position': cover.position } as React.CSSProperties} />
       <div className="cover-fade" />
       <div className="trip-card-body">
         {shared && <span className="shared-badge">👥 общая</span>}
@@ -66,8 +71,25 @@ export default function TripsList() {
   const trips = useLiveQuery(() => db.trips.filter(t => !t.trashedAt).toArray(), [])
   const sync = useSyncState()
   const sharedTrips = useSharedTrips()
+  const [wide, setWide] = useState(() => matchMedia(WIDE_TRIPS).matches)
+  useEffect(() => {
+    const media = matchMedia(WIDE_TRIPS)
+    const update = () => setWide(media.matches)
+    media.addEventListener('change', update)
+    update()
+    return () => media.removeEventListener('change', update)
+  }, [])
   if (!trips) return null
   if (sync.ready && !sync.user && trips.length === 0) return <Welcome />
+
+  const sections = SECTIONS.map(({ phase, title }) => ({
+    phase, title, list: trips.filter((t) => tripPhase(t) === phase).sort((a, b) =>
+      phase === 'past'
+        ? (b.startDate || b.endDate).localeCompare(a.startDate || a.endDate)
+        : (a.startDate || a.endDate || '').localeCompare(b.startDate || b.endDate || '') || b.createdAt - a.createdAt,
+    ),
+  })).filter(({ list }) => list.length > 0)
+  const featured = sections.find(({ phase }) => phase === 'current' || phase === 'upcoming' || phase === 'undated')?.list[0]
 
   return (
     <>
@@ -90,24 +112,19 @@ export default function TripsList() {
           <Link to="/trips/new" className="btn btn-primary">Добавить первую поездку</Link>
         </Empty>
       ) : (
-        SECTIONS.map(({ phase, title }) => {
-          const list = trips
-            .filter((t) => tripPhase(t) === phase)
-            .sort((a, b) =>
-              phase === 'past'
-                ? (b.startDate || b.endDate).localeCompare(a.startDate || a.endDate)
-                : (a.startDate || a.endDate || '').localeCompare(b.startDate || b.endDate || '') || b.createdAt - a.createdAt,
-            )
-          if (!list.length) return null
-          return (
-            <section key={phase} className="group">
-              <h2 className="group-title">{title}</h2>
-              <ul className="cards">
-                {list.map((t) => <li key={t.id}><TripCard t={t} shared={!!sharedTrips[t.id]} /></li>)}
-              </ul>
-            </section>
-          )
-        })
+        <div className="trips-layout">
+          <div className="trips-column">
+            {sections.map(({ phase, title, list }) => (
+              <section key={phase} className="group">
+                <h2 className="group-title">{title}</h2>
+                <ul className="cards">
+                  {list.map((t) => <li key={t.id}><TripCard t={t} shared={!!sharedTrips[t.id]} /></li>)}
+                </ul>
+              </section>
+            ))}
+          </div>
+          {wide && <TripsOverview trip={featured} />}
+        </div>
       )}
 
       <Fab to="/trips/new" label="Новая поездка" />

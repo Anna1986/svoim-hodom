@@ -110,6 +110,16 @@ export function syncNow(): Promise<void> {
   return running
 }
 
+/** Handoff must not silently proceed after the regular background sync caught an error. */
+export async function syncForHandoff(): Promise<void> {
+  const uid=state.user?.id
+  if(!uid || !navigator.onLine) throw new Error('Для составления и передачи путешествия нужен вход и интернет')
+  await syncNow()
+  if(state.user?.id!==uid || state.error || state.pending) {
+    throw new Error('Сначала завершите синхронизацию: '+(state.error || 'остались неотправленные изменения'))
+  }
+}
+
 async function doSync() {
   const user = state.user
   if (!user || !navigator.onLine) return

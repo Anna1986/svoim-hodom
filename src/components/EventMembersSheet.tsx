@@ -1,3 +1,4 @@
+import { nameInitial, personName } from '../profile'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSyncState } from '../sync'
@@ -72,8 +73,8 @@ export function EventMembersSheet({ itemId, title, onClose }: { itemId: string; 
           {people === null && !err && <p className="muted">Загружаю участников…</p>}
           {people?.length === 0 && <p className="muted">Пока никто не присоединился по приглашению на событие.</p>}
           {!!people?.length && <ul className="people">{people.map((p) => <li key={p.user_id} className="person">
-            <span className="person-avatar">{(p.name || '?').trim().charAt(0).toUpperCase()}</span>
-            <span className="person-body"><span className="person-name">{p.name}</span><span className="muted small">{p.scope === 'event' ? 'Только это событие · просмотр' : `Вся поездка · ${p.role === 'editor' ? 'может менять' : 'просмотр'}`}</span></span>
+            <span className="person-avatar">{nameInitial(p.name)}</span>
+            <span className="person-body"><span className="person-name">{personName(p.name)}</span><span className="muted small">{p.scope === 'event' ? 'Только это событие · просмотр' : `Вся поездка · ${p.role === 'editor' ? 'может менять' : 'просмотр'}`}</span></span>
             <button className="link-btn danger" disabled={busy} onClick={() => remove(p)}>{confirming === p.user_id ? 'Точно убрать?' : 'Убрать'}</button>
           </li>)}</ul>}
           {people?.some((p) => p.scope === 'trip') && <p className="muted small">Удаление из события не закрывает доступ ко всей поездке. Он настраивается в участниках поездки.</p>}

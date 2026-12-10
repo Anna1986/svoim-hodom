@@ -7,6 +7,7 @@
  * с других устройств — всё, что изменилось на сервере после прошлой синхронизации.
  * Если у записи есть неотправленное локальное изменение, побеждает локальное.
  */
+import { nameProblem } from './profile'
 import Dexie, { type Table, type Transaction } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { db, type Attachment } from './db'
@@ -120,6 +121,7 @@ async function doSync() {
     await fetchJoined(user.id)
     await pull(user.id)
     await retryDownloads(user.id)
+    await refreshProfile(user.id)
     setState({ lastSync: Date.now() })
   } catch (e) {
     console.error('sync', e)
@@ -419,22 +421,46 @@ export function passwordProblem(p: string): string {
   return ''
 }
 
-export async function signUp(email: string, password: string): Promise<{ error: string; needsConfirm: boolean }> {
+export async function signUp(email: string, password: string, name: string): Promise<{ error: string; needsConfirm: boolean }> {
+  const invalidName = nameProblem(name)
+  if (invalidName) return { error: invalidName, needsConfirm: false }
   const weak = passwordProblem(password)
   if (weak) return { error: weak, needsConfirm: false }
   const { data, error } = await supabase.auth.signUp({
     email, password,
-    options: { emailRedirectTo: location.href.split('#')[0] },
+    options: { emailRedirectTo: location.href.split('#')[0], data: { name: name.trim() } },
   })
   if (error) return { error: humanError(error), needsConfirm: false }
   return { error: '', needsConfirm: !data.session }
 }
 
 export async function updateName(name: string): Promise<string> {
-  const { data, error } = await supabase.auth.updateUser({ data: { name } })
-  if (error) return humanError(error)
-  if (data.user && state.user) setState({ user: { ...state.user, name: String(data.user.user_metadata?.name ?? '') } })
-  return ''
+  const invalid = nameProblem(name)
+  if (invalid) return invalid
+  if (!navigator.onLine) return 'Чтобы сохранить имя, подключитесь к интернету'
+  name = name.trim()
+  const user = state.user
+  if (!user) return 'Войдите в аккаунт'
+  try {
+    const { data, error } = await supabase.from('profiles').update({ name }).eq('user_id', user.id).select('name').single()
+    if (error || !data) return 'Не получилось сохранить имя. Попробуйте ещё раз.'
+    if (state.user?.id === user.id) setState({ user: { ...state.user, name: data.name } })
+    // Compatibility for cached sessions and older app versions. The profile is
+    // already saved; failure here must not report a successful save as failed.
+    try { if (state.user?.id === user.id) await supabase.auth.updateUser({ data: { name } }) } catch { /* refreshed from profile on next sync */ }
+    return ''
+  } catch { return 'Нет связи с сервером. Попробуйте ещё раз.' }
+}
+
+/** Called outside the auth callback to avoid the Supabase auth lock. Profile failure
+ * must never interrupt trip synchronisation or access to existing local trips. */
+async function refreshProfile(uid: string) {
+  try {
+    const { data, error } = await supabase.from('profiles').select('name').eq('user_id', uid).maybeSingle()
+    if (!error && data && state.user?.id === uid) {
+      setState({ user: { ...state.user, name: data.name ?? '' } })
+    }
+  } catch { /* retain cached auth name offline */ }
 }
 
 export async function sendPasswordReset(email: string): Promise<string> {
@@ -455,7 +481,7 @@ export function initSync() {
   supabase.auth.onAuthStateChange((_event, session) => {
     const u = session?.user
     const prev = state.user?.id
-    setState({ ready: true, user: u ? { id: u.id, email: u.email ?? '', name: String(u.user_metadata?.name ?? '') } : null })
+    setState({ ready: true, user: u ? { id: u.id, email: u.email ?? '', name: prev === u.id ? state.user!.name : String(u.user_metadata?.name ?? '') } : null })
     if (u && u.id !== prev) scheduleSync(0)
   })
 

@@ -871,3 +871,18 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .planning-id, .planning-comment, .planning-form, .planning-help { overflow-wrap: anywhere; min-width: 0; }
 .preserve-lines { white-space: pre-wrap; }
 .planning-form input, .planning-form select { min-width: 0; max-width: 100%; }
+
+/* Planning controls keep their alignment when labels wrap on narrow screens. */
+.planning-help .form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; }
+.planning-help .form-actions .btn { display: flex; align-items: center; justify-content: center; text-align: center; min-width: 0; min-height: 64px; padding: 8px 10px; white-space: normal; line-height: 1.25; }
+.planning-help .form-actions .btn:nth-child(3) { grid-column: 1 / -1; }
+@media (max-width: 360px) { .planning-help .form-actions { grid-template-columns: minmax(0, 1fr); } }
+.planning-budget { display: grid; gap: 6px; min-width: 0; }
+.planning-budget-title { color: var(--muted); font-size: .9rem; }
+.planning-budget-fields { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 10px; align-items: center; }
+.planning-budget-fields input, .planning-budget-fields select { width: 100%; min-width: 0; height: 46px; padding: 10px 12px; font: inherit; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
+.planning-budget-fields select { padding-left: 8px; padding-right: 4px; }
+.planning-budget-fields input:focus, .planning-budget-fields select:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+.planning-budget > p { margin: 0; }
+.planning-help .form-actions .btn:only-child { grid-column: 1 / -1; }
+.planning-budget-fields input { padding-left: 8px; padding-right: 8px; }

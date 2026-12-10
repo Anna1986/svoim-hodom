@@ -66,9 +66,13 @@ export default function PlanningForm() {
         <label className="field"><span>Детей</span><input type="number" min={0} max={20} value={d.children.length} onChange={e=>{const n=Math.max(0,Math.min(20,Number(e.target.value)||0));patch({children:Array.from({length:n},(_,i)=>d.children[i]??-1)})}} /></label>
       </div>
       {d.children.map((age,i)=><label className="field" key={i}><span>Возраст ребёнка {i+1}, лет</span><input type="number" min={0} max={17} value={age<0?'':age} onChange={e=>patch({children:d.children.map((a,j)=>j===i?(e.target.value===''?-1:Number(e.target.value)):a)})} /></label>)}
-      <div className="field-row">
-        <label className="field"><span>Ориентировочный бюджет на всех</span><input inputMode="decimal" value={d.budget} onChange={e=>patch({budget:e.target.value.replace(',','.')})} placeholder="Можно уточнить позже" /></label>
-        <label className="field"><span>Валюта</span><select aria-label="Валюта" value={d.currency} onChange={e=>patch({currency:e.target.value})}>{ORDER_CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></label>
+      <div className="planning-budget">
+        <label className="planning-budget-title" htmlFor="planning-budget-amount">Ориентировочный бюджет на всех</label>
+        <div className="planning-budget-fields">
+          <input id="planning-budget-amount" inputMode="decimal" aria-describedby="planning-budget-help" value={d.budget} onChange={e=>patch({budget:e.target.value.replace(',','.')})} placeholder="Например, 150 000" />
+          <select aria-label="Валюта" value={d.currency} onChange={e=>patch({currency:e.target.value})}>{ORDER_CURRENCIES.map(c=><option key={c}>{c}</option>)}</select>
+        </div>
+        <p id="planning-budget-help" className="muted small">Если бюджет пока неизвестен, оставьте поле пустым</p>
       </div>
       <fieldset className="planning-preferences"><legend>Предпочтения по видам отдыха</legend>{Object.entries(HOLIDAYS).map(([key,label])=><label key={key}><input type="checkbox" checked={d.preferences.includes(key)} onChange={e=>patch({preferences:e.target.checked?[...d.preferences,key]:d.preferences.filter(p=>p!==key)})} /> {label}</label>)}</fieldset>
       <label className="field"><span>Дополнительные пожелания</span><textarea aria-label="Дополнительные пожелания" rows={4} maxLength={4000} value={d.wishes} onChange={e=>patch({wishes:e.target.value})} /></label>

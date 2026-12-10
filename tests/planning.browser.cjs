@@ -158,7 +158,7 @@ const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}
    await c.goto(base+'/#/trips');await c.getByRole('link',{name:'Ваше путешествие готово — открыть',exact:true}).waitFor();await c.getByRole('link',{name:'Ваше путешествие готово — открыть',exact:true}).click();await c.getByRole('button',{name:'Открыть готовое путешествие',exact:true}).click();await c.getByRole('heading',{name:'Париж',exact:true}).waitFor()
   })
   await check('customer can edit delivered trip and administrator sees same entity',async()=>{
-   await c.goto(base+'/#/trips/'+tripId+'/edit');await c.getByLabel(/Название/).fill('Париж · мой маршрут');await c.getByRole('button',{name:'Сохранить',exact:true}).click()
+   await c.goto(base+'/#/trips/'+tripId+'/edit');await c.getByLabel(/Название/).fill('Париж · мой маршрут');await c.getByRole('button',{name:'Сохранить',exact:true}).click();await c.waitForURL('**/#/trips/'+tripId)
    await c.goto(base+'/#/settings');await c.getByRole('button',{name:'Синхронизировать',exact:true}).click();await c.locator('.profile-sync .sync-line.sync-ok').waitFor()
    await a.goto(base+'/#/settings');await a.getByRole('button',{name:'Синхронизировать',exact:true}).click();await a.locator('.profile-sync .sync-line.sync-ok').waitFor();await a.goto(base+'/#/trips/'+tripId);await a.getByRole('heading',{name:'Париж · мой маршрут',exact:true}).waitFor()
   })

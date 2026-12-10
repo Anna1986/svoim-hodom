@@ -1,3 +1,4 @@
+import { AnalyticsConsent, useAnalyticsRoute } from './components/Analytics'
 import PlanningForm from './pages/PlanningForm'
 import { PlanningOrders, PlanningOrderView } from './pages/PlanningOrders'
 import Trash from './pages/Trash'
@@ -32,6 +33,7 @@ const NAV = [
 ]
 
 export default function App() {
+  useAnalyticsRoute()
   const { pathname } = useLocation()
   const sync = useSyncState()
   const supportUnread = useSupportUnread()
@@ -52,9 +54,9 @@ export default function App() {
   // Поездка по ссылке «поделиться» — отдельная страница без меню приложения
   if (pathname.startsWith('/s/')) {
     return (
-      <Routes>
+      <><AnalyticsConsent /><Routes>
         <Route path="/s/:token" element={<SharedTrip />} />
-      </Routes>
+      </Routes></>
     )
   }
 
@@ -84,6 +86,7 @@ export default function App() {
         </NavLink>
       </nav>
       <main className="main">
+        <AnalyticsConsent />
         <MissingNamePrompt key={sync.user?.id} />
         <Routes>
           <Route path="/" element={<Navigate to="/trips" replace />} />

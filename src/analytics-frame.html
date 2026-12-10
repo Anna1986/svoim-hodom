@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://*.yandex.ru https://*.yandex.com https://*.yandex.net; connect-src https://*.yandex.ru https://*.yandex.com https://*.yandex.net; img-src https://*.yandex.ru https://*.yandex.com https://*.yandex.net data:; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Обезличенная аналитика</title>
+</head><body><script>
+/* Runs only in an opaque sandbox: never enable allow-same-origin. */
+(function(){
+  'use strict';
+  if(parent===window || window.origin!=='null' || location.search || location.hash || document.referrer) return;
+  try { void parent.document; return; } catch(e) { /* Required browser-enforced isolation. */ }
+  var policy=__ANALYTICS_POLICY__;
+  var initialized=false,loaded=false,queue=[],lastView=0;
+  window.dataLayer=[]; // Isolated and empty; commerce messages are intentionally unsupported.
+  function validUrl(raw){
+    try{
+      var u=new URL(raw);
+      if(u.origin!==policy.origin||u.pathname!=='/'||u.hash||!Object.hasOwn(policy.screens,u.searchParams.get('screen')))return false;
+      for(var entry of u.searchParams){if(entry[0]==='screen')continue;if(!Object.hasOwn(policy.utm,entry[0])||!policy.utm[entry[0]].includes(entry[1]))return false;}
+      return u.href===raw;
+    }catch(e){return false;}
+  }
+  function validRef(raw){return raw===''||Object.values(policy.referrers).includes(raw)||validUrl(raw);}
+  function send(command){try{window.ym.apply(window,command);}catch(e){/* Analytics is optional. */}}
+  function flush(){if(!loaded)return;var pending=queue;queue=[];pending.forEach(send);}
+  function enqueue(command){if(loaded)send(command);else if(queue.length<100)queue.push(command);}
+  addEventListener('message',function(event){
+    if(event.source!==parent)return;
+    var m=event.data;if(!m||m.channel!=='svoim-metrika-v1')return;
+    if(m.type==='init'){
+      if(initialized||!validUrl(m.url)||!validRef(m.referrer))return;
+      initialized=true;
+      window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments);};window.ym.l=Date.now();
+      send([policy.counter,'init',{defer:true,url:m.url,referrer:m.referrer,webvisor:false,clickmap:false,trackLinks:false,accurateTrackBounce:true,ecommerce:'dataLayer'}]);
+      var script=document.createElement('script');script.async=true;script.referrerPolicy='no-referrer';script.src='https://mc.yandex.ru/metrika/tag.js?id='+policy.counter;
+      script.onload=function(){loaded=true;flush();parent.postMessage({channel:'svoim-metrika-v1',type:'loaded'},'*');};
+      script.onerror=function(){queue=[];parent.postMessage({channel:'svoim-metrika-v1',type:'blocked'},'*');};
+      document.head.appendChild(script);
+    }else if(m.type==='view'&&initialized){
+      if(!validUrl(m.url)||!validRef(m.referrer)||!Object.values(policy.screens).includes(m.title)||!Number.isSafeInteger(m.sequence)||m.sequence<1||m.sequence<=lastView)return;
+      lastView=m.sequence;enqueue([policy.counter,'hit',m.url,{title:m.title,referer:m.referrer}]);
+    }else if(m.type==='goal'&&initialized&&policy.goals.includes(m.goal)){
+      enqueue([policy.counter,'reachGoal',m.goal]);
+    }
+  });
+  parent.postMessage({channel:'svoim-metrika-v1',type:'ready'},'*');
+})();
+</script></body></html>

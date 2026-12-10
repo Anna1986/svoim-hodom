@@ -1,3 +1,4 @@
+import { reachGoalOnce } from './analytics'
 import { supabase } from './supabase'
 import { syncNow, useSyncState } from './sync'
 import { useSharedMap, type Role } from './access'
@@ -70,6 +71,7 @@ export async function getInvite(tripId: string, role: Role): Promise<string> {
   const token = randomToken()
   const { error } = await supabase.from('trip_invites').insert({ token, trip_id: tripId, role })
   if (error) throw new Error(online('Не получилось создать приглашение'))
+  reachGoalOnce('companion_invited', token)
   return token
 }
 

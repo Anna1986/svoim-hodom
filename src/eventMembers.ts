@@ -1,3 +1,4 @@
+import { reachGoalOnce } from './analytics'
 import { supabase } from './supabase'
 import { syncNow } from './sync'
 import type { Attachment, Item } from './db'
@@ -28,6 +29,7 @@ export async function createEventInvite(itemId: string, scope: InviteScope, role
     token, item_id: itemId, scope, role: scope === 'event' ? 'viewer' : role,
   })
   if (error) throw fail('Не получилось создать приглашение. Проверьте, что событие сохранено в облаке, и попробуйте позже.')
+  reachGoalOnce('companion_invited', token)
   return `${location.origin}${location.pathname}#/event-join/${token}`
 }
 

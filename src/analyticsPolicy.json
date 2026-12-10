@@ -1,0 +1,89 @@
+{
+  "counter": 114992222,
+  "origin": "https://svoimhodom.online",
+  "screens": {
+    "home": "Главная",
+    "directions": "Куда поехать",
+    "trip_new": "Создание поездки",
+    "trip": "Поездка",
+    "trip_edit": "Редактирование поездки",
+    "day": "Мой день",
+    "budget": "Бюджет поездки",
+    "item_new": "Добавление записи",
+    "item": "Запись поездки",
+    "item_edit": "Редактирование записи",
+    "profile": "Профиль",
+    "trash": "Корзина",
+    "password": "Восстановление пароля",
+    "invitation": "Приглашение",
+    "event_invitation": "Приглашение на событие",
+    "shared": "Общая ссылка",
+    "guest_event": "Приглашённое событие",
+    "planning_new": "Заявка на план",
+    "planning": "Мои заявки",
+    "planning_order": "Заявка",
+    "admin": "Администрирование"
+  },
+  "goals": [
+    "registration_success",
+    "trip_created",
+    "ticket_added",
+    "booking_added",
+    "companion_invited",
+    "planning_order"
+  ],
+  "utm": {
+    "utm_source": [
+      "telegram",
+      "instagram",
+      "vk",
+      "yandex",
+      "google",
+      "dzen",
+      "pinterest",
+      "whatsapp"
+    ],
+    "utm_medium": [
+      "social",
+      "messenger",
+      "organic",
+      "referral",
+      "cpc",
+      "email"
+    ],
+    "utm_campaign": [
+      "launch",
+      "brand",
+      "friends",
+      "travel_planning",
+      "travel_routes",
+      "travel_tips"
+    ],
+    "utm_content": [
+      "profile",
+      "bio",
+      "story",
+      "post",
+      "reel",
+      "chat",
+      "banner",
+      "article"
+    ],
+    "utm_term": []
+  },
+  "referrers": {
+    "yandex.ru": "https://yandex.ru/",
+    "yandex.com": "https://yandex.com/",
+    "google.com": "https://www.google.com/",
+    "google.ru": "https://www.google.com/",
+    "t.me": "https://t.me/",
+    "telegram.org": "https://t.me/",
+    "vk.com": "https://vk.com/",
+    "instagram.com": "https://www.instagram.com/",
+    "dzen.ru": "https://dzen.ru/",
+    "pinterest.com": "https://www.pinterest.com/",
+    "pinterest.ru": "https://www.pinterest.com/",
+    "whatsapp.com": "https://www.whatsapp.com/",
+    "wa.me": "https://wa.me/"
+  }
+}

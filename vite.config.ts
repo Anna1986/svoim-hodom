@@ -1,6 +1,7 @@
 import { createReadStream, readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import analyticsPolicy from './src/analyticsPolicy.json' with { type: 'json' }
 
 const ocrLanguages = Object.fromEntries(['eng', 'rus'].map((lang) => [
   `ocr-languages/${lang}.traineddata.gz`,
@@ -28,6 +29,23 @@ function ocrLanguageFiles(): Plugin {
   }
 }
 
+/** Static HTML bridge has no app imports or access to the parent document. */
+function analyticsFrame(): Plugin {
+  const html = () => readFileSync('src/analytics-frame.html', 'utf-8').replace('__ANALYTICS_POLICY__', () => JSON.stringify(analyticsPolicy).replace(/</g, '\\u003c'))
+  return {
+    name: 'isolated-analytics-frame',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.split('?')[0] !== '/analytics-frame.html') return next()
+        response.setHeader('Content-Type', 'text/html; charset=utf-8')
+        response.setHeader('Referrer-Policy', 'no-referrer')
+        response.end(html())
+      })
+    },
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'analytics-frame.html', source: html() }) },
+  }
+}
+
 /** Собирает sw.js со списком всех файлов приложения — чтобы оно работало офлайн. */
 function serviceWorker(): Plugin {
   return {
@@ -49,7 +67,7 @@ function serviceWorker(): Plugin {
 
 // base: './' — относительные пути, чтобы сайт работал на GitHub Pages по адресу /SUP/
 export default defineConfig({
-  plugins: [react(), ocrLanguageFiles(), serviceWorker()],
+  plugins: [react(), ocrLanguageFiles(), analyticsFrame(), serviceWorker()],
   define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   base: './',
 })

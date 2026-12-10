@@ -1,3 +1,4 @@
+import { reachGoalOnce } from './analytics'
 import { supabase } from './supabase'
 import { syncNow, syncForHandoff } from './sync'
 import { planningProblem, type PlanningDetails, type OrderStatus } from './planningModel'
@@ -27,7 +28,7 @@ export async function submitOrder(id: string, details: PlanningDetails): Promise
   const {error}=await supabase.from('planning_orders').insert({id,details:{...details,destination:details.destination.trim(),origin:details.origin.trim()}})
   // Retrying a request after a lost response must reuse the same UUID.
   if(error && error.code!=='23505') throw failure()
-  const order=await getOrder(id); if(!order) throw failure(); return order
+  const order=await getOrder(id); if(!order) throw failure(); reachGoalOnce('planning_order',id); return order
 }
 export async function orderComments(id: string): Promise<PlanningComment[]> {
   const {data,error}=await supabase.from('planning_comments').select('id,body,admin_id,created_at').eq('order_id',id).order('created_at')
@@ -43,8 +44,9 @@ export async function setOrderStatus(id: string,status: OrderStatus) {
 }
 export async function composeOrder(id: string): Promise<string> {
   await syncForHandoff()
+  const before=await getOrder(id)
   const {data,error}=await supabase.rpc('compose_planning_order',{p_id:id})
-  if(error) throw failure(); await syncNow(); return data
+  if(error) throw failure(); if(before&&!before.trip_id&&typeof data==='string')reachGoalOnce('trip_created',data); await syncNow(); return data
 }
 export async function deliverOrder(id: string): Promise<string> {
   await syncForHandoff()

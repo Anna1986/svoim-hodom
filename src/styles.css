@@ -886,3 +886,7 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .planning-budget > p { margin: 0; }
 .planning-help .form-actions .btn:only-child { grid-column: 1 / -1; }
 .planning-budget-fields input { padding-left: 8px; padding-right: 8px; }
+
+.analytics-consent { margin-bottom: 16px; }
+.analytics-consent p { margin: 0 0 8px; }
+.analytics-consent .btn { text-align: center; white-space: normal; padding-top: 8px; padding-bottom: 8px; }

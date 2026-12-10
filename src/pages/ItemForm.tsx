@@ -1,3 +1,5 @@
+import { reachGoalOnce } from '../analytics'
+import { itemGoal } from '../analyticsPolicy'
 import { TimeZoneField } from '../components/TimeZoneField'
 import { validTimeZone } from '../day'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -136,6 +138,8 @@ export default function ItemForm() {
         await db.items.add({ id: newItemId, tripId, ...clean, createdAt: now, updatedAt: now })
         if (files.length) await addAttachments('item', newItemId, files)
         await fitTripToTickets(tripId)
+        const goal = itemGoal(clean.category)
+        if (goal) reachGoalOnce(goal, newItemId)
         navigate(fromBudget ? `/trips/${tripId}/budget` : `/items/${newItemId}`, { replace: true })
       }
     } catch (err) {

@@ -1,3 +1,4 @@
+import { pendingRegistration, confirmedRegistration } from './analytics'
 /**
  * Синхронизация между устройствами.
  *
@@ -441,6 +442,7 @@ export async function signUp(email: string, password: string, name: string): Pro
     options: { emailRedirectTo: location.href.split('#')[0], data: { name: name.trim() } },
   })
   if (error) return { error: humanError(error), needsConfirm: false }
+  if (data.user?.identities?.length) pendingRegistration(data.user.id, !!data.session)
   return { error: '', needsConfirm: !data.session }
 }
 
@@ -491,6 +493,7 @@ export function initSync() {
   supabase.auth.onAuthStateChange((_event, session) => {
     const u = session?.user
     const prev = state.user?.id
+    if (u) confirmedRegistration(u.id, !!u.email_confirmed_at)
     setState({ ready: true, user: u ? { id: u.id, email: u.email ?? '', name: prev === u.id ? state.user!.name : String(u.user_metadata?.name ?? '') } : null })
     if (u && u.id !== prev) scheduleSync(0)
   })

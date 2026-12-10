@@ -1,3 +1,4 @@
+import { reachGoalOnce } from '../analytics'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { db, newId } from '../db'
@@ -91,6 +92,7 @@ export default function Explore() {
       createdAt: now,
       updatedAt: now,
     })
+    reachGoalOnce('trip_created', id)
     navigate(`/trips/${id}`)
   }
 

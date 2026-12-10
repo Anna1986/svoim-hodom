@@ -1,3 +1,4 @@
+import { AnalyticsSettings } from '../components/Analytics'
 import { PlanningHelp } from '../components/PlanningHelp'
 import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
@@ -62,6 +63,7 @@ export default function Settings() {
       <PageHeader title={sync.user ? 'Профиль' : 'Вход и настройки'} />
 
       <AccountSection />
+      <AnalyticsSettings />
 
       <PlanningHelp />
       <SupportSection />

@@ -1,3 +1,4 @@
+import { reachGoalOnce } from '../analytics'
 import { TimeZoneField } from '../components/TimeZoneField'
 import { validTimeZone } from '../day'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -45,6 +46,7 @@ export default function TripForm() {
     } else {
       const tripId = newTripId
       await db.trips.add({ id: tripId, ...clean, createdAt: now, updatedAt: now })
+      reachGoalOnce('trip_created', tripId)
       navigate(`/trips/${tripId}`, { replace: true })
     }
   }

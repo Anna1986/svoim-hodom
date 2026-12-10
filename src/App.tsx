@@ -10,7 +10,7 @@ import AddItem from './pages/AddItem'
 import ItemForm from './pages/ItemForm'
 import ItemView from './pages/ItemView'
 import Settings from './pages/Settings'
-import { AccountBadge, Avatar } from './components/Account'
+import { AccountBadge, Avatar, MissingNamePrompt } from './components/Account'
 import { useSyncState } from './sync'
 import { IconCompass, IconSuitcase, IconUser } from './components/icons'
 import Explore from './pages/Explore'
@@ -82,6 +82,7 @@ export default function App() {
         </NavLink>
       </nav>
       <main className="main">
+        <MissingNamePrompt key={sync.user?.id} />
         <Routes>
           <Route path="/" element={<Navigate to="/trips" replace />} />
           <Route path="/trips" element={<TripsList />} />

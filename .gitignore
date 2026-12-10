@@ -29,3 +29,6 @@ build/
 *.log
 *.sqlite3
 *.tsbuildinfo
+
+# Supabase CLI local cache
+supabase/.temp/

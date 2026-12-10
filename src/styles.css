@@ -400,8 +400,8 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .tabs-small .tab { min-height: 40px; }
 
 /* ---------- Папки ---------- */
-.folders { grid-template-columns: repeat(2, 1fr); gap: 14px; }
-@media (min-width: 900px) { .folders { grid-template-columns: repeat(3, 1fr); } }
+.folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (min-width: 900px) { .folders { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .folder { background: var(--surface); border-radius: 22px; padding: 14px 14px 14px 16px; min-height: 132px; gap: 8px; justify-content: space-between; transition: transform .12s; }
 .folder:active { transform: scale(0.98); }
 .folder-img { width: 76px; height: 76px; margin: -2px 0 0 -4px; }
@@ -849,3 +849,11 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .packing-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .packing-actions button { min-height: 40px; }
 .packing-remove { color: var(--muted); }
+
+.name-prompt { margin-bottom: 20px; }
+.name-form input { min-width: 0; max-width: 100%; }
+.name-form .error { flex-basis: 100%; }
+
+.folder { min-width: 0; }
+.folder-label { overflow-wrap: anywhere; min-width: 0; }
+.profile-name, .profile-info > .muted { overflow-wrap: anywhere; }

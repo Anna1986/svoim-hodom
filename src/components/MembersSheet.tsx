@@ -1,3 +1,4 @@
+import { nameInitial, personName } from '../profile'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -25,7 +26,16 @@ export function MembersSheet({ tripId, title, access, onClose }: { tripId: strin
       if (isOwner) setInvites(await hasInvites(tripId))
     } catch (e) { setErr((e as Error).message) }
   }
-  useEffect(() => { if (sync.user) void load() }, [tripId, sync.user?.id])
+  useEffect(() => {
+    if (!sync.user) return
+    void load()
+    const refresh = () => { if (document.visibilityState === 'visible' && navigator.onLine) void load() }
+    const timer = setInterval(refresh, 30_000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); document.removeEventListener('visibilitychange', refresh) }
+  }, [tripId, access.ownerId, sync.user?.id, sync.user?.name])
 
   async function invite() {
     setBusy(true); setErr(''); setMsg(''); setLink('')
@@ -85,10 +95,10 @@ export function MembersSheet({ tripId, title, access, onClose }: { tripId: strin
               <ul className="people">
                 {people.map((p) => (
                   <li key={p.user_id} className="person">
-                    <span className="person-avatar">{(p.name || '?').trim().charAt(0).toUpperCase()}</span>
+                    <span className="person-avatar">{nameInitial(p.name)}</span>
                     <span className="person-body">
-                      <span className="person-name">{p.name}{p.user_id === sync.user!.id && ' (вы)'}</span>
-                      <span className="muted small">{ROLE_LABEL[p.role]}</span>
+                      <span className="person-name">{personName(p.name)}{p.user_id === sync.user!.id && ' (вы)'}</span>
+                      <span className="muted small">{p.role === 'owner' ? 'Организатор' : `Участник · ${ROLE_LABEL[p.role]}`}</span>
                     </span>
                     {isOwner && p.role !== 'owner' && (
                       <span className="person-actions">
@@ -127,6 +137,7 @@ export function MembersSheet({ tripId, title, access, onClose }: { tripId: strin
                     <button className="link-btn" onClick={copy}>Копировать</button>
                   </div>
                 )}
+                {invites && <p className="muted small" role="status">Приглашение по ссылке активно · ожидает новых участников. Получатели появятся в списке после принятия.</p>}
                 {invites && (
                   <button className="link-btn danger" onClick={revoke}>
                     {confirming === 'invites' ? 'Точно отозвать ссылки?' : 'Отозвать ссылки-приглашения'}

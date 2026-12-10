@@ -1,3 +1,4 @@
+import { nameInitial, nameProblem, personName } from '../profile'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { sendPasswordReset, signIn, signOut, signUp, syncNow, updateName, useSyncState, type SyncState } from '../sync'
@@ -11,12 +12,12 @@ function ago(ts: number): string {
 }
 
 export function displayName(user: NonNullable<SyncState['user']>): string {
-  return user.name || user.email.split('@')[0]
+  return personName(user.name)
 }
 
 export function Avatar({ size = 32 }: { size?: number }) {
   const { user } = useSyncState()
-  const letter = user ? displayName(user).charAt(0).toUpperCase() : '👤'
+  const letter = user ? nameInitial(user.name) : '👤'
   return (
     <span className={`avatar ${user ? '' : 'avatar-guest'}`} style={{ width: size, height: size, fontSize: size * 0.45 }} aria-hidden>
       {letter}
@@ -72,7 +73,7 @@ function NameEditor({ current }: { current: string }) {
   }
   return (
     <form className="name-form" onSubmit={save}>
-      <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Как к вам обращаться" autoFocus />
+      <input aria-label="Имя или никнейм" required maxLength={50} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Как к вам обращаться" autoFocus />
       <button className="btn btn-primary" disabled={busy}>Сохранить</button>
       <button type="button" className="btn" onClick={() => setEditing(false)}>Отмена</button>
       {err && <div className="error">{err}</div>}
@@ -84,6 +85,7 @@ export function AccountSection() {
   const s = useSyncState()
   const [params] = useSearchParams()
   const [mode, setMode] = useState<'in' | 'up' | 'forgot'>(params.get('forgot') ? 'forgot' : 'in')
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -103,13 +105,14 @@ export function AccountSection() {
       return
     }
     if (!email.trim() || !password) return setErr('Введите почту и пароль')
+    if (mode === 'up' && nameProblem(name)) return setErr(nameProblem(name))
     setBusy(true)
     try {
       if (mode === 'in') {
         const error = await signIn(email.trim(), password)
         if (error) setErr(error)
       } else {
-        const r = await signUp(email.trim(), password)
+        const r = await signUp(email.trim(), password, name)
         if (r.error) setErr(r.error)
         else if (r.needsConfirm) {
           setMsg('Готово! Мы отправили письмо на вашу почту — откройте его и нажмите ссылку для подтверждения. Потом вернитесь сюда и войдите.')
@@ -158,6 +161,11 @@ export function AccountSection() {
         </>
       )}
       <form className="form" onSubmit={onSubmit} noValidate>
+        {mode === 'up' && <label className="field">
+          <span>Имя или никнейм</span>
+          <input aria-label="Имя или никнейм" required minLength={1} maxLength={50} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} aria-describedby="registration-name-help" />
+          <span className="muted small" id="registration-name-help">От 1 до 50 символов. Это имя увидят ваши попутчики.</span>
+        </label>}
         <label className="field">
           <span>Почта</span>
           <input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -181,4 +189,27 @@ export function AccountSection() {
       </form>
     </section>
   )
+}
+
+/** A dismissible suggestion, never a gate in front of existing trips. */
+export function MissingNamePrompt() {
+  const { user } = useSyncState()
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!user || user.name.trim() || dismissed === user.id) return null
+  return <section className="section name-prompt" aria-label="Заполнить имя">
+    <h2>Как вас зовут?</h2>
+    <p className="muted small">Укажите имя или никнейм для попутчиков. Можно заполнить позже в профиле — поездки уже доступны.</p>
+    <form className="name-form" onSubmit={async e => {
+      e.preventDefault(); setBusy(true); setError('')
+      try { setError(await updateName(name)) } finally { setBusy(false) }
+    }}>
+      <input aria-label="Имя или никнейм для попутчиков" required maxLength={50} autoComplete="nickname" value={name} onChange={e => setName(e.target.value)} />
+      <button className="btn btn-primary" disabled={busy}>Сохранить имя</button>
+      <button type="button" className="btn" onClick={() => setDismissed(user.id)}>Позже</button>
+      {error && <div className="error" role="alert">{error}</div>}
+    </form>
+  </section>
 }

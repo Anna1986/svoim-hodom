@@ -1,3 +1,4 @@
+import { PlanningHelp } from '../components/PlanningHelp'
 import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { exportBackup, importBackup } from '../backup'
@@ -62,6 +63,7 @@ export default function Settings() {
 
       <AccountSection />
 
+      <PlanningHelp />
       <SupportSection />
       <section className="section"><h2>Корзина</h2><p className="muted">Восстановление удалённых поездок и их файлов.</p><Link className="btn btn-soft" to="/settings/trash">🗑️ Открыть корзину</Link></section>
 

@@ -13,9 +13,18 @@ const fmt = (iso: string) =>
 
 function useAdmin() {
   const s = useSyncState()
-  const [ok, setOk] = useState<boolean | null>(null)
-  useEffect(() => { if (s.ready) void (s.user ? isAdmin().then(setOk) : setOk(false)) }, [s.ready, s.user?.id])
-  return ok
+  const [checked, setChecked] = useState<{ uid: string; ok: boolean } | null>(null)
+  useEffect(() => {
+    let live = true
+    if (s.ready && s.user) {
+      const uid = s.user.id
+      void isAdmin().then(ok => { if (live) setChecked({ uid, ok }) })
+    }
+    return () => { live = false }
+  }, [s.ready, s.user?.id])
+  if (!s.ready) return null
+  if (!s.user) return false
+  return checked?.uid === s.user.id ? checked.ok : null
 }
 
 function Num({ n, label, sub }: { n: number; label: string; sub?: string }) {
@@ -56,6 +65,7 @@ export default function Admin() {
   return (
     <>
       <PageHeader title="Администрирование" back="/settings" />
+      <Link to="/admin/orders" className="btn btn-primary">Заказы на составление путешествий</Link>
       {err && <p className="error">{err}</p>}
       {stats && (
         <>

@@ -857,3 +857,17 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .folder { min-width: 0; }
 .folder-label { overflow-wrap: anywhere; min-width: 0; }
 .profile-name, .profile-info > .muted { overflow-wrap: anywhere; }
+
+.planning-help { text-align: left; width: 100%; }
+.planning-alert { margin-top: 12px; margin-bottom: 0; }
+.planning-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.planning-preferences { display: grid; gap: 10px; min-width: 0; border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+.planning-preferences label { display: flex; align-items: center; gap: 8px; }
+.planning-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.planning-details dt { color: var(--muted); font-size: .85rem; margin-top: 10px; }
+.planning-details dd { margin: 0; overflow-wrap: anywhere; }
+.planning-comment { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.planning-comment p { margin: 0 0 4px; }
+.planning-id, .planning-comment, .planning-form, .planning-help { overflow-wrap: anywhere; min-width: 0; }
+.preserve-lines { white-space: pre-wrap; }
+.planning-form input, .planning-form select { min-width: 0; max-width: 100%; }

@@ -16,6 +16,8 @@ export interface Trip {
   startDate: string // YYYY-MM-DD или ''
   endDate: string
   notes: string
+  planningOrderId?: string // commissioned trip; one shared entity
+  planningDraft?: boolean // authoritative access is enforced by the server order
   packingList?: PackingItem[]
   timeZone?: string // IANA, explicitly selected; existing wall times are never converted
   trashedAt?: number | null // recoverable deletion; keep all child records

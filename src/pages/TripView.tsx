@@ -144,10 +144,11 @@ export default function TripView() {
       <div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
         <Link to="/trips" className="hero-back"><IconBack size={18} /> Поездки</Link>
         <span className="hero-actions" style={{ flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: 8 }}>
-          <button className="hero-back share-btn" onClick={() => setMembersOpen(true)}>👥 Участники</button>
-          {!access.shared && <button className="hero-back share-btn" onClick={() => setSharing(true)}>⤴︎ Поделиться</button>}
+          {!trip.planningDraft && <button className="hero-back share-btn" onClick={() => setMembersOpen(true)}>👥 Участники</button>}
+          {!access.shared && !trip.planningDraft && <button className="hero-back share-btn" onClick={() => setSharing(true)}>⤴︎ Поделиться</button>}
         </span>
       </div>
+      {trip.planningOrderId && <Link className="banner" to={`${access.shared?'/planning':'/admin/orders'}/${trip.planningOrderId}`}>{trip.planningDraft?'Черновик заказа · вернуться к заявке и передаче':'Путешествие по заявке · открыть заявку'}</Link>}
       {membersOpen && <MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={() => setMembersOpen(false)} />}
       {sharing && <ShareSheet tripId={trip.id} title={trip.title} onClose={() => setSharing(false)} />}
       <header className="hero">

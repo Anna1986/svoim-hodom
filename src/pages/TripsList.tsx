@@ -1,3 +1,4 @@
+import { PlanningHelp } from '../components/PlanningHelp'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -62,6 +63,7 @@ function Welcome() {
         <li><span>👥</span><div><b>Вместе с друзьями</b>Планируйте путешествие вместе или поделитесь маршрутом</div></li>
       </ul>
       <p className="welcome-trust">Бесплатно · без рекламы · работает без интернета</p>
+      <PlanningHelp />
       <Link to="/settings" className="link welcome-login">У меня уже есть аккаунт — войти</Link>
     </div>
   )
@@ -104,6 +106,7 @@ export default function TripsList() {
       )}
       {sync.user && <Link to="/settings" className="show-mobile account-link"><AccountBadge compact /></Link>}
 
+      <PlanningHelp />
       <InvitedEvents />
 
       {trips.length === 0 ? (

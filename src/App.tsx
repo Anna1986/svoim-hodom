@@ -1,3 +1,5 @@
+import PlanningForm from './pages/PlanningForm'
+import { PlanningOrders, PlanningOrderView } from './pages/PlanningOrders'
 import Trash from './pages/Trash'
 import { useEffect } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -98,6 +100,11 @@ export default function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/trash" element={<Trash />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/planning/new" element={sync.ready ? <PlanningForm key={sync.user?.id || 'guest'} /> : null} />
+          <Route path="/planning" element={<PlanningOrders key={sync.user?.id} />} />
+          <Route path="/planning/:id" element={<PlanningOrderView key={`${sync.user?.id}:${pathname}`} />} />
+          <Route path="/admin/orders" element={<PlanningOrders admin key={sync.user?.id} />} />
+          <Route path="/admin/orders/:id" element={<PlanningOrderView admin key={`${sync.user?.id}:${pathname}`} />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/join/:token" element={<Join />} />
           <Route path="/event-join/:token" element={<EventJoin />} />

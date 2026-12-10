@@ -9,8 +9,9 @@
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <title>Своим ходом — всё путешествие в одном месте</title>
-    <meta name="description" content="Билеты, брони, карта и план по дням. Спланируй путешествие и поделись маршрутом с близкими." />
+    <title>Своим ходом — бесплатный планировщик путешествий</title>
+    <meta name="description" content="Планируйте самостоятельные путешествия и готовые туры. Все билеты, бронирования, маршруты и расходы в одном месте. Организуйте поездки вместе с близкими" />
+    <link rel="canonical" href="https://svoimhodom.online/" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ru_RU" />
     <meta property="og:site_name" content="Своим ходом" />
@@ -27,6 +28,46 @@
     <meta name="twitter:description" content="Билеты, брони, карта и план по дням. Спланируй путешествие и поделись маршрутом с близкими." />
     <meta name="twitter:image" content="https://svoimhodom.online/social-preview-travelers.jpg" />
     <meta name="twitter:image:alt" content="Двое путешественников смотрят на Париж и горы в лучах рассвета." />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://svoimhodom.online/#website",
+          "url": "https://svoimhodom.online/",
+          "name": "Своим ходом",
+          "description": "Планируйте самостоятельные путешествия и готовые туры. Все билеты, бронирования, маршруты и расходы в одном месте. Организуйте поездки вместе с близкими",
+          "inLanguage": "ru-RU",
+          "mainEntity": {
+            "@id": "https://svoimhodom.online/#application"
+          }
+        },
+        {
+          "@type": "WebApplication",
+          "@id": "https://svoimhodom.online/#application",
+          "url": "https://svoimhodom.online/",
+          "name": "Своим ходом",
+          "description": "Планируйте самостоятельные путешествия и готовые туры. Все билеты, бронирования, маршруты и расходы в одном месте. Организуйте поездки вместе с близкими",
+          "inLanguage": "ru-RU",
+          "applicationCategory": "TravelApplication",
+          "operatingSystem": "Web",
+          "isAccessibleForFree": true,
+          "isPartOf": {
+            "@id": "https://svoimhodom.online/#website"
+          },
+          "featureList": [
+            "Планирование путешествий по дням",
+            "Хранение билетов и бронирований",
+            "Карта и маршруты поездки",
+            "Учёт бюджета путешествия",
+            "Совместное планирование поездок",
+            "Доступ к сохранённым поездкам без интернета"
+          ]
+        }
+      ]
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>

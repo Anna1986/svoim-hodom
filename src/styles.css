@@ -740,7 +740,7 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .welcome-benefits li { display: flex; gap: 14px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); }
 .welcome-benefits li > span { font-size: 1.8rem; flex: none; }
 .welcome-benefits div { color: var(--muted); font-size: 0.92rem; }
-.welcome-benefits b { display: block; color: var(--text); font-size: 1rem; }
+.welcome-benefits h2 { margin: 0; display: block; color: var(--text); font-size: 1rem; }
 .welcome-trust { color: #475569; font-size: 0.9rem; margin: 0 0 16px; }
 .welcome-login { font-weight: 600; }
 

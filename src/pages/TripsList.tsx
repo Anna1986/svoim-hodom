@@ -1,3 +1,4 @@
+import { Welcome } from '../components/Welcome'
 import { PlanningHelp } from '../components/PlanningHelp'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -48,27 +49,6 @@ function Brand() {
   return <div className="brand-top show-mobile"><img src={LOGO} alt="" /> Своим ходом</div>
 }
 
-/** Первый экран для гостя: что это за приложение и зачем оно. */
-function Welcome() {
-  return (
-    <div className="welcome">
-      <div className="welcome-brand"><img src={LOGO} alt="" /> Своим ходом</div>
-      <h1 className="welcome-title">Всё путешествие — в одном месте</h1>
-      <p className="welcome-sub">Билеты, брони и план по дням вместо поиска по почте и чатам.</p>
-      <Link to="/trips/new" className="btn btn-primary welcome-cta">Спланировать путешествие</Link>
-      <p className="muted small welcome-note">Это 5 минут и без регистрации</p>
-      <ul className="welcome-benefits">
-        <li><span>📄</span><div><b>Загрузите билет</b>Рейс, даты и адреса заполнятся сами</div></li>
-        <li><span>🗺️</span><div><b>План и карта — автоматически</b>Всё по дням и на карте, даже без интернета</div></li>
-        <li><span>👥</span><div><b>Вместе с друзьями</b>Планируйте путешествие вместе или поделитесь маршрутом</div></li>
-      </ul>
-      <p className="welcome-trust">Бесплатно · без рекламы · работает без интернета</p>
-      <PlanningHelp />
-      <Link to="/settings" className="link welcome-login">У меня уже есть аккаунт — войти</Link>
-    </div>
-  )
-}
-
 export default function TripsList() {
   const trips = useLiveQuery(() => db.trips.filter(t => !t.trashedAt).toArray(), [])
   const sync = useSyncState()
@@ -81,8 +61,8 @@ export default function TripsList() {
     update()
     return () => media.removeEventListener('change', update)
   }, [])
-  if (!trips) return null
-  if (sync.ready && !sync.user && trips.length === 0) return <Welcome />
+  if (!trips) return sync.user ? null : <Welcome />
+  if (!sync.user && trips.length === 0) return <Welcome />
 
   const sections = SECTIONS.map(({ phase, title }) => ({
     phase, title, list: trips.filter((t) => tripPhase(t) === phase).sort((a, b) =>

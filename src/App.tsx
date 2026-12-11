@@ -2,7 +2,9 @@ import { AnalyticsConsent, useAnalyticsRoute } from './components/Analytics'
 import PlanningForm from './pages/PlanningForm'
 import { PlanningOrders, PlanningOrderView } from './pages/PlanningOrders'
 import Trash from './pages/Trash'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from './db'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import TripsList from './pages/TripsList'
 import MyDay from './pages/MyDay'
@@ -36,6 +38,12 @@ export default function App() {
   useAnalyticsRoute()
   const { pathname } = useLocation()
   const sync = useSyncState()
+  const localTripCount = useLiveQuery(() => db.trips.filter(t => !t.trashedAt).count(), [])
+  useLayoutEffect(() => {
+    const publicHome = (pathname === '/' || pathname === '/trips') && !sync.user && localTripCount === 0
+    const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]')
+    if (robots) robots.content = publicHome ? 'index, follow' : 'noindex, nofollow'
+  }, [pathname, sync.user?.id, localTripCount])
   const supportUnread = useSupportUnread()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 

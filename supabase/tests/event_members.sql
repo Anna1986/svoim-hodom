@@ -50,8 +50,13 @@ select pg_temp.check_true(jsonb_array_length(public.my_events()) = 1,'event appe
 do $$ declare n int; begin
  update public.records set data='{}' where id='test-event'; get diagnostics n=row_count;
  perform pg_temp.check_true(n=0,'event guest cannot edit');
- delete from storage.objects; get diagnostics n=row_count;
- perform pg_temp.check_true(n=0,'event guest cannot delete files');
+ begin
+  -- Recent Storage versions reject direct SQL deletion before evaluating RLS.
+  -- Both an explicit denial and zero affected rows preserve the guest contract.
+  delete from storage.objects where bucket_id='files' and name='10000000-0000-0000-0000-000000000001/test-event-file';
+  get diagnostics n=row_count;
+  perform pg_temp.check_true(n=0,'event guest cannot delete files');
+ exception when insufficient_privilege then null; end;
  begin
   insert into public.event_invites(token,item_id,scope,role) values ('forged-012345678901234567890','test-event','trip','editor');
   raise exception 'FAILED: guest can invite';

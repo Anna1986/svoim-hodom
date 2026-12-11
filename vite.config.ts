@@ -1,3 +1,6 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { PublicHome } from './src/components/PublicHome'
 import { createReadStream, readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -46,6 +49,16 @@ function analyticsFrame(): Plugin {
   }
 }
 
+/** Build only the deterministic public guest page; keep the existing HashRouter application. */
+function publicHome(): Plugin {
+  return {
+    name: 'public-home-prerender',
+    transformIndexHtml(html) {
+      return html.replace('<div id="root"></div>', () => '<div id="root">' + renderToStaticMarkup(createElement(PublicHome)) + '</div>')
+    },
+  }
+}
+
 /** Собирает sw.js со списком всех файлов приложения — чтобы оно работало офлайн. */
 function serviceWorker(): Plugin {
   return {
@@ -67,7 +80,7 @@ function serviceWorker(): Plugin {
 
 // base: './' — относительные пути, чтобы сайт работал на GitHub Pages по адресу /SUP/
 export default defineConfig({
-  plugins: [react(), ocrLanguageFiles(), analyticsFrame(), serviceWorker()],
+  plugins: [publicHome(), react(), ocrLanguageFiles(), analyticsFrame(), serviceWorker()],
   define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   base: './',
 })

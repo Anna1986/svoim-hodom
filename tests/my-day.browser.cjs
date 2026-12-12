@@ -1,7 +1,7 @@
 /* Synthetic, isolated browser checks. Run against npm run preview or npm run dev.
  * Uses an environment-provided Playwright; no runtime app dependency is added.
  */
-const { chromium } = require('playwright')
+const { chromium,webkit,devices } = require('playwright')
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -47,25 +47,28 @@ async function snapshot(page) {
 }
 ;(async () => {
  await fs.mkdir(screenshots, { recursive: true })
- const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] })
+ const engine=process.env.MY_DAY_ENGINE||'chromium'
+ const browser = await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{executablePath:process.env.WEBKIT_EXECUTABLE_PATH}:{ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] })
  let mainPage
  try {
   async function context(role = 'owner') {
-   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Moscow', locale: 'ru-RU', acceptDownloads: true })
+   const c = await browser.newContext({ ...(engine==='webkit'?devices['iPhone 13']:{}),viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Moscow', locale: 'ru-RU', acceptDownloads: true })
    const uid = role === 'viewer' ? viewer : owner
    await c.addInitScript(({ uid, owner, role }) => {
     const encode = v => btoa(JSON.stringify(v))
     localStorage.setItem('sb-zemjsdirnhhqnlzyltrv-auth-token', JSON.stringify({ access_token: encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: uid, exp: 4102444800, role: 'authenticated' }) + '.test-signature', refresh_token: 'fixture-only', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: { id: uid, email: 'fixture@example.test', aud: 'authenticated', role: 'authenticated', user_metadata: { name: 'Тестовый пользователь' }, created_at: '2026-01-01T00:00:00Z' } }))
-    localStorage.setItem('sync:seeded:' + uid, '1')
+    localStorage.setItem('analytics:consent:v1','denied');localStorage.setItem('sync:seeded:' + uid, '1')
     if (role === 'viewer') localStorage.setItem('sync:shared:' + uid, JSON.stringify({ 'day-v2': { owner, role: 'viewer' } }))
    }, { uid, owner, role })
    const calls = []
    await c.route('https://zemjsdirnhhqnlzyltrv.supabase.co/**', route => {
     const p = new URL(route.request().url()).pathname; calls.push(p)
     let data = []
+    if(p.endsWith('/user'))data={id:uid,email:'fixture@example.test',aud:'authenticated',role:'authenticated',user_metadata:{name:'Тестовый пользователь'},created_at:'2026-01-01T00:00:00Z'}
+    if(p.endsWith('/profiles'))data=[{user_id:uid,name:'Тестовый пользователь'}]
     if (p.endsWith('/trip_members') && role === 'viewer') data = [{ owner_id: owner, trip_id: trip.id, role: 'viewer' }]
     if (p.endsWith('/rpc/event_people')) data = [{ user_id: viewer, name: 'Гость 1', scope: 'event', role: 'viewer' }, { user_id: 'other', name: 'Гость 2', scope: 'event', role: 'viewer' }]
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+    return route.fulfill({headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,content-type,x-client-info','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'},contentType:'application/json',body:JSON.stringify(data)})
    })
    const p = await c.newPage(); const errors = []; p.on('pageerror', e => errors.push(e.message))
    await p.clock.install({ time: new Date('2026-12-02T07:00:00Z') })
@@ -85,7 +88,7 @@ async function snapshot(page) {
   for (const [index, object] of objects.entries()) { offsets.push(pdf.length); pdf += `${index + 1} 0 obj\n${object}\nendobj\n` }
   const xref = pdf.length
   pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 6 /Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`
-  await seed(p, [trip], items, [
+  await seed(p, [trip], items, engine==='webkit'?[]:[
    { id: 'tour-pdf', ownerType: 'item', ownerId: 'tour', name: 'Билет на прогулку.pdf', mime: 'application/pdf', size: pdf.length, body: pdf, createdAt: 1 },
    { id: 'museum-pdf', ownerType: 'item', ownerId: 'museum', name: 'Билет в музей.pdf', mime: 'application/pdf', size: pdf.length, body: pdf, createdAt: 1 },
    { id: 'museum-image', ownerType: 'item', ownerId: 'museum', name: 'Подтверждение.svg', mime: 'image/svg+xml', size: 60, body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', createdAt: 1 },
@@ -101,6 +104,7 @@ async function snapshot(page) {
   })
   const next = p.getByRole('region', { name: 'Ближайшее событие', exact: true })
   await check('next event, countdown, participants, route to saved coordinates', async () => {
+   if(engine==='webkit')await p.clock.runFor(1000)
    await next.getByRole('heading', { name: 'Прогулка по старой Самаре', exact: true }).waitFor()
    await next.getByText('Через 30 мин', { exact: true }).waitFor()
    await next.getByText(/Участников по приглашению: 2/).waitFor()
@@ -127,6 +131,29 @@ async function snapshot(page) {
    await p.screenshot({ path: path.join(screenshots, 'my-day-v2-plan-390.jpg'), type: 'jpeg', quality: 72, fullPage: false })
    await p.evaluate(() => window.scrollTo(0, 0))
   })
+  await check('Route 2.0 day design, share dialog, accessible filled/empty pages at six widths',async()=>{
+   await p.getByRole('button',{name:'Поделиться',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Поделиться поездкой'});await dialog.waitFor();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+   assert.equal(await p.getByRole('link',{name:'Добавить событие',exact:true}).getAttribute('href'),'#/trips/day-v2/add')
+   await next.getByText('Продолжительность: 1 ч',{exact:true}).waitFor()
+   const visual=await context();{const p=visual.p;await seed(p,[trip],items,engine==='webkit'?[]:[{id:'visual-ticket',ownerType:'item',ownerId:'tour',name:'Билет на прогулку.pdf',mime:'application/pdf',size:pdf.length,body:pdf,createdAt:1}]);await p.goto(base+'/#/trips/day-v2/today');await p.getByRole('region',{name:'Ближайшее событие'}).getByText('Продолжительность: 1 ч',{exact:true}).waitFor();
+   for(const width of [320,375,390,768,1024,1440]){
+    await p.setViewportSize({width,height:900});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    assert.ok(await p.locator('.day-entry .event-time').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=22)
+    assert.equal(await p.locator('.day-ribbon [aria-current="date"]').count(),1);assert.equal(await p.locator('.day-ribbon [aria-pressed="true"]').count(),1)
+    for(const state of ['filled','empty']){
+     if(state==='empty')await p.getByRole('button',{name:'Воскресенье, 6 декабря',exact:true}).click()
+     if(state==='empty')await p.getByText('На выбранный день ничего не запланировано.',{exact:true}).waitFor()
+     if(width===390||width===1440){
+      if(process.env.DAY_AXE_FILE){await p.addScriptTag({path:process.env.DAY_AXE_FILE});const audit=await p.evaluate(()=>axe.run('.my-day',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}));assert.deepEqual(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),[])}
+      await p.evaluate(()=>document.fonts.ready);await p.locator('h1').click();await p.clock.runFor(150);const height=await p.evaluate(()=>document.documentElement.scrollHeight);await p.setViewportSize({width,height});await p.clock.runFor(150);await p.screenshot({path:path.join(screenshots,`route3-${state}-${width}-full.png`),fullPage:true});await p.setViewportSize({width,height:900})
+     }
+     if(state==='empty')await p.getByRole('button',{name:'Среда, 2 декабря',exact:true}).click()
+    }
+   }
+   await p.setViewportSize({width:390,height:844})};assert.deepEqual(visual.errors,[]);await visual.c.close()
+  })
+  if(engine==='webkit'){assert.deepEqual(main.errors,[]);console.log(`RESULT: ${passed} WebKit layout scenarios passed; Blob/IndexedDB file regression is covered in Chromium, not this WPE runtime`);return}
+
   await check('one local attachment opens directly as a Blob PDF', async () => {
    const link = next.getByRole('link', { name: 'Открыть билет', exact: true })
    await p.waitForFunction(() => document.querySelector('.day-next a[href^="blob:"]'))
@@ -238,6 +265,13 @@ async function snapshot(page) {
    await p.getByRole('dialog').waitFor(); await p.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
    await p.getByRole('button', { name: 'Поделиться', exact: true }).click(); await p.getByRole('dialog').waitFor()
    await p.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
+  })
+  await check('same-time events remain distinct; add, edit and confirmed delete use existing flows',async()=>{
+   const sample=await context(),q=sample.p
+   await seed(q,[trip],[item('same-a',{title:'Первое событие'}),item('same-b',{title:'Второе событие'}),item('no-time',{title:'Без часов',startTime:'',endTime:''})])
+   await q.goto(base+'/#/trips/day-v2/today');const timeline=q.getByRole('region',{name:'Хронологический план',exact:true});await timeline.locator('.event-title').nth(1).waitFor();assert.deepEqual(await timeline.locator('.event-title').allTextContents(),['Первое событие','Второе событие']);assert.deepEqual(await timeline.locator('.event-time').allTextContents(),['10:3011:30','10:3011:30']);await q.getByRole('region',{name:'События без времени'}).getByText('Без часов',{exact:true}).waitFor()
+   await q.getByRole('link',{name:'Добавить событие',exact:true}).click();await q.locator('a[href$="category=other"]').click();await q.getByLabel('Название *',{exact:true}).fill('Новая запись');await q.getByLabel('Дата',{exact:true}).fill(today);await q.getByRole('button',{name:'Сохранить',exact:true}).click();await q.getByRole('heading',{name:'Новая запись',exact:true}).waitFor()
+   await q.getByRole('link',{name:'Редактировать',exact:true}).click();await q.getByLabel('Название *',{exact:true}).fill('Изменённая запись');await q.getByRole('button',{name:'Сохранить',exact:true}).click();await q.getByRole('heading',{name:'Изменённая запись',exact:true}).waitFor();q.once('dialog',d=>d.accept());await q.getByRole('button',{name:'Удалить',exact:true}).click();await q.goto(base+'/#/trips/day-v2/today');await q.getByRole('heading',{name:'Мой день',exact:true}).waitFor();assert.equal(await q.getByText('Изменённая запись',{exact:true}).count(),0);assert.deepEqual(sample.errors,[]);await sample.c.close()
   })
   assert.deepEqual(main.errors, [])
   console.log(`RESULT: ${passed} browser scenarios passed; screenshots: ${screenshots}`)

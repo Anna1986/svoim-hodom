@@ -39,7 +39,7 @@ export function TripOverview({trip,items,access,onMembers,onShare,actions}: {tri
         <Link className="cabinet-next-program" to={root+'?tab=plan'}>Весь план поездки</Link>
       </section>
     <nav className="cabinet-shortcuts" aria-label="Быстрые ссылки путешествия">
-      <Link to={root+'/today'}><CabinetIcon name="calendar"/><span>Мой день</span></Link>
+      <Link to={root+'/today'}><CabinetIcon name="sun"/><span>Мой день</span></Link>
       <Link to={root+'?tab=plan&view=map'}><CabinetIcon name="map"/><span>Карта</span></Link>
       <Link to={root+'?tab=plan&view=calendar'}><CabinetIcon name="calendar"/><span>Календарь</span></Link>
       <Link to={root+'/budget'}><CabinetIcon name="wallet"/><span>Бюджет</span></Link>

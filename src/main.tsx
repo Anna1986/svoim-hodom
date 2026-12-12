@@ -9,6 +9,7 @@ import { trackVisit, watchSupport } from './admin'
 import './styles.css'
 import './design-system.css'
 import './cabinet.css'
+import './my-day.css'
 
 // Ссылки из писем (сброс пароля, подтверждение почты) — до отрисовки приложения
 handleAuthRedirect()

@@ -56,6 +56,7 @@ let passed=0
    await p.getByRole('button',{name:/Предстоящие/}).click();assert.equal(await p.locator('.cabinet-trip-card').count(),1);await p.locator('.cabinet-trip-card').getByText('Неделя в Париже',{exact:true}).waitFor()
    await p.getByRole('button',{name:/^Все/}).click();assert.equal(await p.locator('.cabinet-trip-card').count(),4)
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+   if(width>=1024){const heights=await p.locator('.cabinet-trip-card').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().height));assert.ok(heights.every(h=>h===heights[0]))}
    assert.equal(await p.getByRole('link',{name:'Новое путешествие',exact:true}).getAttribute('href'),'#/trips/new')
    assert.equal(await p.getByRole('link',{name:'Корзина',exact:true}).getAttribute('href'),'#/settings/trash')
    if(width===390||width===1440){
@@ -68,7 +69,7 @@ let passed=0
    assert.equal(await p.getByText('private-cabinet@example.test',{exact:true}).count(),0)
    assert.equal(await p.locator('.cabinet-trip .folder').count(),9);assert.equal(await p.locator('.cabinet-shortcuts a').count(),5);assert.equal(await p.locator('.cabinet-shortcuts button').innerText(),'Попутчики');assert.equal(await p.locator('.cabinet-trip-header .cabinet-people').count(),1);assert.equal(await p.locator('.trip-tabs').count(),0);assert.ok(await p.locator('.cabinet-next-time').evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=32)
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
-   assert.equal(await p.locator('.fab').count(),0);assert.ok(await p.locator('.cabinet-icon').evaluateAll(es=>es.every(e=>getComputedStyle(e).maskImage!=='none')))
+   assert.equal(await p.locator('.cabinet-shortcuts a').nth(0).locator('[data-icon]').getAttribute('data-icon'),'sun');assert.equal(await p.locator('.cabinet-shortcuts a').nth(2).locator('[data-icon]').getAttribute('data-icon'),'calendar');assert.equal(await p.locator('.fab').count(),0);assert.ok(await p.locator('.cabinet-icon').evaluateAll(es=>es.every(e=>getComputedStyle(e).maskImage!=='none')))
    assert.deepEqual(await p.locator('.cabinet-trip .folder [data-icon]').evaluateAll(es=>es.map(e=>e.dataset.icon)),['plane','train','bed','car','ticket','file-text','shield','route','file-text'])
    const more=p.locator('.cabinet-actions summary');await more.focus();await p.keyboard.press('Enter');await p.getByRole('link',{name:'Изменить',exact:true}).waitFor();await p.keyboard.press('Escape');assert.equal(await p.locator('.cabinet-actions').getAttribute('open'),null);assert.ok(await more.evaluate(e=>e===document.activeElement));await more.click();p.once('dialog',d=>d.dismiss());await p.getByRole('button',{name:'В корзину',exact:true}).click();assert.ok(p.url().endsWith('/trips/moscow'));await p.keyboard.press('Escape')
    if(width===390||width===1440){

@@ -100,6 +100,8 @@
 @media (min-width: 768px) {
   .cabinet-trip-card { grid-template-columns: 144px minmax(0,1fr) 24px; align-items: stretch; }
   .cabinet-card-body { padding: 20px; }
+  .cabinet-trip-card { min-height: 184px; }
+  .cabinet-trip-card > .cabinet-photo { height: 184px; align-self: stretch; }
   .cabinet-card-body h3 { font-size: 20px; }
   .cabinet-card-chevron { display: block; align-self: center; color: var(--muted); }
   .cabinet-dates { font-size: 14px; }

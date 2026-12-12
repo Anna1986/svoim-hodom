@@ -1,7 +1,8 @@
+import { CalendarEntry } from '../components/CalendarEntry'
 import { Welcome } from '../components/Welcome'
 import { PlanningHelp } from '../components/PlanningHelp'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Trip } from '../db'
 import { formatRangeShort } from '../format'
@@ -50,6 +51,7 @@ function Brand() {
 }
 
 export default function TripsList() {
+  const [params] = useSearchParams()
   const trips = useLiveQuery(() => db.trips.filter(t => !t.trashedAt).toArray(), [])
   const sync = useSyncState()
   const sharedTrips = useSharedTrips()
@@ -61,6 +63,7 @@ export default function TripsList() {
     update()
     return () => media.removeEventListener('change', update)
   }, [])
+  if (params.get('view') === 'calendar') return <CalendarEntry trips={trips} />
   if (!trips) return sync.user ? null : <Welcome />
   if (!sync.user && trips.length === 0) return <Welcome />
 

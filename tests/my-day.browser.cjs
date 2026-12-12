@@ -54,12 +54,13 @@ async function snapshot(page) {
   async function context(role = 'owner') {
    const c = await browser.newContext({ ...(engine==='webkit'?devices['iPhone 13']:{}),viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Moscow', locale: 'ru-RU', acceptDownloads: true })
    const uid = role === 'viewer' ? viewer : owner
-   await c.addInitScript(({ uid, owner, role }) => {
+   await c.addInitScript(({ uid, owner, role, engine }) => {
+    if(engine==='webkit'&&'serviceWorker'in navigator)Object.defineProperty(navigator.serviceWorker,'register',{value:async()=>undefined})
     const encode = v => btoa(JSON.stringify(v))
     localStorage.setItem('sb-zemjsdirnhhqnlzyltrv-auth-token', JSON.stringify({ access_token: encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: uid, exp: 4102444800, role: 'authenticated' }) + '.test-signature', refresh_token: 'fixture-only', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: { id: uid, email: 'fixture@example.test', aud: 'authenticated', role: 'authenticated', user_metadata: { name: 'Тестовый пользователь' }, created_at: '2026-01-01T00:00:00Z' } }))
     localStorage.setItem('analytics:consent:v1','denied');localStorage.setItem('sync:seeded:' + uid, '1')
     if (role === 'viewer') localStorage.setItem('sync:shared:' + uid, JSON.stringify({ 'day-v2': { owner, role: 'viewer' } }))
-   }, { uid, owner, role })
+   }, { uid, owner, role, engine })
    const calls = []
    await c.route('https://zemjsdirnhhqnlzyltrv.supabase.co/**', route => {
     const p = new URL(route.request().url()).pathname; calls.push(p)
@@ -104,7 +105,7 @@ async function snapshot(page) {
   })
   const next = p.getByRole('region', { name: 'Ближайшее событие', exact: true })
   await check('next event, countdown, participants, route to saved coordinates', async () => {
-   if(engine==='webkit')await p.clock.runFor(1000)
+   if(engine==='webkit')for(let attempt=0;attempt<24&&!await next.getByText(/Участников по приглашению: 2/).isVisible();attempt++)await p.clock.runFor(250)
    await next.getByRole('heading', { name: 'Прогулка по старой Самаре', exact: true }).waitFor()
    await next.getByText('Через 30 мин', { exact: true }).waitFor()
    await next.getByText(/Участников по приглашению: 2/).waitFor()
@@ -132,12 +133,23 @@ async function snapshot(page) {
    await p.evaluate(() => window.scrollTo(0, 0))
   })
   await check('Route 2.0 day design, share dialog, accessible filled/empty pages at six widths',async()=>{
-   await p.getByRole('button',{name:'Поделиться',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Поделиться поездкой'});await dialog.waitFor();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+   await p.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.__sharedDay=data}});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__copiedDay=text}}})})
+   const sharesBefore=main.calls.filter(path=>path.endsWith('/shares')).length
+   await p.getByRole('button',{name:'Поделиться программой дня',exact:true}).click();const program=p.getByRole('dialog',{name:'Поделиться программой дня'});await program.waitFor();const text=await program.getByLabel('Предварительный просмотр').inputValue();assert.ok(text.startsWith('Программа дня · 02.12.2026'));for(const privateText of [trip.title,'Прогулка по старой Самаре','Фрунзе',owner,trip.id,'http','Билет на прогулку.pdf'])assert.equal(text.includes(privateText),false)
+   if(process.env.DAY_AXE_FILE){await p.addScriptTag({path:process.env.DAY_AXE_FILE});const audit=await p.evaluate(()=>axe.run('.day-program-sheet',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}));assert.deepEqual(audit.violations.map(v=>v.id),[])}
+   await program.getByRole('button',{name:'Скопировать текст',exact:true}).click();assert.equal(await p.evaluate(()=>window.__copiedDay),text);await program.getByRole('button',{name:'Отправить текст',exact:true}).click();assert.deepEqual(await p.evaluate(()=>Object.keys(window.__sharedDay)),['text']);assert.equal(await p.evaluate(()=>window.__sharedDay.text),text);assert.equal(main.calls.filter(path=>path.endsWith('/shares')).length,sharesBefore)
+   await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture blocked')}});await program.getByRole('button',{name:'Скопировать текст',exact:true}).click();await program.getByRole('status').getByText(/Текст выделен/).waitFor();await p.keyboard.press('Escape');await program.waitFor({state:'detached'});assert.equal(await p.getByRole('button',{name:'Поделиться программой дня',exact:true}).evaluate(e=>e===document.activeElement),true)
+   await p.locator('.day-access-tools summary').click();await p.getByRole('button',{name:'Предоставить доступ к путешествию',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Поделиться поездкой'});await dialog.waitFor();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();await p.locator('.day-access-tools summary').click()
+   assert.equal(await p.locator('.day-calendar-picker summary').innerText(),'02.12.2026');await p.locator('.day-calendar-picker summary').click();const calendar=p.getByRole('group',{name:'Календарь дней путешествия'});await calendar.getByRole('button',{name:'Суббота, 5 декабря',exact:true}).click();await p.locator('.day-calendar-picker summary').filter({hasText:'05.12.2026'}).waitFor();await p.getByRole('button',{name:'К сегодняшнему дню',exact:true}).click()
+
    assert.equal(await p.getByRole('link',{name:'Добавить событие',exact:true}).getAttribute('href'),'#/trips/day-v2/add')
    await next.getByText('Продолжительность: 1 ч',{exact:true}).waitFor()
    const visual=await context();{const p=visual.p;await seed(p,[trip],items,engine==='webkit'?[]:[{id:'visual-ticket',ownerType:'item',ownerId:'tour',name:'Билет на прогулку.pdf',mime:'application/pdf',size:pdf.length,body:pdf,createdAt:1}]);await p.goto(base+'/#/trips/day-v2/today');await p.getByRole('region',{name:'Ближайшее событие'}).getByText('Продолжительность: 1 ч',{exact:true}).waitFor();
    for(const width of [320,375,390,768,1024,1440]){
     await p.setViewportSize({width,height:900});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    assert.equal(await p.locator('.day-entry .day-actions').filter({visible:true}).count(),0)
+    if(width===390)assert.ok(await p.locator('.day-entry').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height<200)))
+    await p.locator('.day-calendar-picker summary').click();assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await p.keyboard.press('Escape')
     assert.ok(await p.locator('.day-entry .event-time').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=22)
     assert.equal(await p.locator('.day-ribbon [aria-current="date"]').count(),1);assert.equal(await p.locator('.day-ribbon [aria-pressed="true"]').count(),1)
     for(const state of ['filled','empty']){
@@ -152,6 +164,9 @@ async function snapshot(page) {
    }
    await p.setViewportSize({width:390,height:844})};assert.deepEqual(visual.errors,[]);await visual.c.close()
   })
+  await check('calendar selects distant trip days across year boundary and closes with Escape',async()=>{
+   const sample=await context(),q=sample.p;await seed(q,[{...trip,id:'calendar-long',endDate:'2027-03-05'}],[]);await q.goto(base+'/#/trips/calendar-long/today');const picker=q.locator('.day-calendar-picker summary');await picker.waitFor();await picker.click();const calendar=q.getByRole('group',{name:'Календарь дней путешествия'});assert.equal(await calendar.getByRole('button',{name:'Предыдущий месяц',exact:true}).isDisabled(),true);for(let n=0;n<3;n++)await calendar.getByRole('button',{name:'Следующий месяц',exact:true}).click();await calendar.getByRole('button',{name:'Пятница, 5 марта',exact:true}).click();await picker.filter({hasText:'05.03.2027'}).waitFor();assert.ok(q.url().includes('date=2027-03-05'));assert.equal(await q.locator('.day-calendar-picker').getAttribute('open'),null);await q.getByRole('button',{name:'К сегодняшнему дню',exact:true}).click();await picker.filter({hasText:'02.12.2026'}).waitFor();await picker.click();await q.keyboard.press('Escape');assert.equal(await q.locator('.day-calendar-picker').getAttribute('open'),null);assert.equal(await picker.evaluate(e=>document.activeElement===e),true);assert.deepEqual(sample.errors,[]);await sample.c.close()
+  })
   if(engine==='webkit'){assert.deepEqual(main.errors,[]);console.log(`RESULT: ${passed} WebKit layout scenarios passed; Blob/IndexedDB file regression is covered in Chromium, not this WPE runtime`);return}
 
   await check('one local attachment opens directly as a Blob PDF', async () => {
@@ -161,6 +176,7 @@ async function snapshot(page) {
    await popup.waitForURL('blob:**'); await popup.close()
   })
   await check('multiple files use a readonly chooser with local PDF/image links', async () => {
+   await p.locator('.day-entry').filter({hasText:'Художественный музей'}).locator('summary').click()
    await p.getByRole('button', { name: 'Открыть билет · 2', exact: true }).click()
    const sheet = p.getByRole('dialog', { name: 'Билеты и файлы события' })
    await sheet.getByText('Билет в музей.pdf', { exact: true }).waitFor()
@@ -170,6 +186,7 @@ async function snapshot(page) {
    await p.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
   })
   await check('unavailable file shows a clear error', async () => {
+   await p.locator('.day-entry').filter({hasText:'Вечерний театр'}).locator('summary').click()
    await p.getByRole('region', { name: 'Хронологический план', exact: true }).getByRole('alert').getByText(/Файл недоступен/).waitFor()
   })
   await check('day switching, hotel check-in/out and no countdown on another day', async () => {
@@ -193,7 +210,7 @@ async function snapshot(page) {
   await check('end of day never marks events completed', async () => {
    await p.clock.fastForward(11 * 3600000)
    assert.equal(await p.locator('.day-entry-current,.day-entry-upcoming').count(), 0)
-   assert.equal(await p.getByText('Время уже прошло', { exact: true }).count(), 5)
+   assert.equal(await p.getByText('Время уже прошло — это не отметка о выполнении.', { exact: true }).count(), 5)
    assert.equal(await snapshot(p), before, 'day display must not mutate trip or item records')
   })
   await check('future/past/undated/missing/trashed trips', async () => {
@@ -225,8 +242,9 @@ async function snapshot(page) {
    if (base.includes(':4173')) {
     await p.evaluate(async () => { await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })) })
     await c.setOffline(true); await p.reload()
-   } else { await c.setOffline(true); await p.getByRole('button', { name: 'Следующий день' }).click(); await p.getByRole('button', { name: 'Предыдущий день' }).click() }
+   } else { await c.setOffline(true); await p.getByRole('button', { name: 'Четверг, 3 декабря',exact:true }).click(); await p.getByRole('button', { name: 'Среда, 2 декабря',exact:true }).click() }
    await p.getByText(/Нет интернета\. План и сохранённые файлы доступны/).waitFor()
+   await p.locator('.day-entry').filter({hasText:'Прогулка по старой Самаре'}).locator('summary').click()
    const ticket = p.getByRole('region', { name: 'Хронологический план', exact: true }).locator('li').filter({ hasText: 'Прогулка по старой Самаре' }).getByRole('link', { name: 'Открыть билет', exact: true })
    await p.waitForFunction(() => [...document.querySelectorAll('a[href^="blob:"]')].length > 0)
    const [popup] = await Promise.all([p.waitForEvent('popup'), ticket.click()]); await popup.waitForURL('blob:**'); await popup.close()
@@ -252,6 +270,7 @@ async function snapshot(page) {
    await shared.p.getByRole('heading', { name: 'Мой день' }).waitFor()
    assert.equal(await shared.p.getByRole('link', { name: 'Указать часовой пояс' }).count(), 0)
    assert.equal(shared.calls.some(p => p.endsWith('/rpc/event_people')), false)
+   await shared.p.locator('.day-entry').filter({hasText:'Прогулка по старой Самаре'}).locator('summary').click()
    await shared.p.getByRole('region', { name: 'Хронологический план', exact: true }).getByRole('link', { name: 'Открыть билет', exact: true }).waitFor()
    assert.equal(await shared.p.locator('.fab').count(), 0)
    assert.deepEqual(shared.errors, [])

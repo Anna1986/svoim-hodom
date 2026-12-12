@@ -8,6 +8,9 @@ import { Attachments, LocalAttachmentLink } from '../components/Attachments'
 import { Empty, PageHeader } from '../components/ui'
 import { CabinetIcon, type CabinetIconName } from '../components/CabinetIcon'
 import { DayDuration, DayParticipants } from '../components/DayEventMeta'
+import { DayDatePicker } from '../components/DayDatePicker'
+import { DayProgramSheet } from '../components/DayProgramSheet'
+import { dayProgramText } from '../dayProgram'
 import { ShareSheet } from '../components/ShareSheet'
 import { useMapProvider } from '../geo'
 import { useTripAccess } from '../members'
@@ -21,14 +24,14 @@ function TicketAction({ files, onChoose }: { files: Attachment[]; onChoose: () =
     ? <LocalAttachmentLink a={files[0]} className="btn btn-soft">Открыть билет</LocalAttachmentLink>
     : <button className="btn btn-soft" onClick={onChoose}>Открыть билет · {files.length}</button>
 }
-function EventActions({ event, files, onChoose }: { event: PlanEvent; files: Attachment[]; onChoose: () => void }) {
+function EventActions({ event, files, onChoose,detailLabel='Подробнее' }: { event: PlanEvent; files: Attachment[]; onChoose: () => void;detailLabel?:string }) {
   const provider = useMapProvider()
   const destination = eventPlace(event)
   const href = directionsUrl(provider, destination)
   return <div className="day-actions">
     <TicketAction files={files} onChoose={onChoose} />
     {href && <a className="btn btn-soft" href={href} target="_blank" rel="noopener noreferrer">Построить маршрут</a>}
-    <Link className="btn" to={`/items/${event.item.id}`}>Подробнее</Link>
+    <Link className="btn" to={`/items/${event.item.id}`}>{detailLabel}</Link>
   </div>
 }
 function NextEvent({ event, kind, trip, selected, today, now, online, files, onChoose }: {
@@ -94,6 +97,8 @@ export default function MyDay() {
   const [now, setNow] = useState(() => Date.now())
   const [online, setOnline] = useState(() => navigator.onLine)
   const [sharing,setSharing]=useState(false)
+  const [programOpen,setProgramOpen]=useState(false)
+  const closeProgram=useCallback(()=>setProgramOpen(false),[])
   const [fileOwner, setFileOwner] = useState<string | null>(null)
   const closeFiles = useCallback(() => setFileOwner(null), [])
   const selectedButton = useRef<HTMLButtonElement>(null)
@@ -110,7 +115,7 @@ export default function MyDay() {
   const days = trip ? tripDays(trip, plan.byDay.map(([date]) => date), today) : [today]
   const requested = params.get('date') || ''
   const selected = days.includes(requested) ? requested : initialDay(days, today)
-  useEffect(() => { selectedButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); setFileOwner(null) }, [selected, id])
+  useEffect(() => { selectedButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); setFileOwner(null);setProgramOpen(false) }, [selected, id])
   if (trip === undefined || items === undefined) return <p className="muted">Загружаем день…</p>
   if (!trip) return <Empty icon="🧳"><p>Поездка не найдена.</p><Link className="btn" to="/trips">К поездкам</Link></Empty>
   if (trip.trashedAt) return <Empty icon="🗑️"><p>Поездка в корзине.</p><Link className="btn" to="/trips">К поездкам</Link>{!access.shared && <Link className="btn" to="/settings/trash">Открыть корзину</Link>}</Empty>
@@ -136,33 +141,34 @@ export default function MyDay() {
         <div className="event-body"><span className="event-label">{eventTypeOf(event.item)?.label || event.label || CATEGORIES[event.item.category].one}</span>
           <Link className="event-title" to={`/items/${event.item.id}`}>{event.item.title}</Link>
           {place.text && <span className="row-sub">{place.text}</span>}
-          {attachments.length > 0 && <span className="row-sub">Файлов: {attachments.length}</span>}
-          <div className="day-metadata"><DayDuration event={event} trip={trip}/><DayParticipants event={event} tripId={trip.id} online={online}/></div>
           {highlight?.event.key===event.key&&state!=='current'&&<span className="day-status">Ближайшее событие</span>}
           {state === 'current' && <span className="day-status">Сейчас</span>}
-          {state === 'past' && <span className="row-sub">Время уже прошло</span>}
         </div>
       </div>
-      <EventActions event={event} files={attachments} onChoose={() => setFileOwner(event.item.id)} />
+      <details className="day-entry-details">
+        <summary aria-label={`Подробности события: ${event.item.title}`}>Подробнее</summary>
+        <div className="day-entry-extra">
+          {attachments.length>0&&<p className="row-sub">Файлов: {attachments.length}</p>}
+          <div className="day-metadata"><DayDuration event={event} trip={trip}/><DayParticipants event={event} tripId={trip.id} online={online}/></div>
+          {state==='past'&&<p className="row-sub">Время уже прошло — это не отметка о выполнении.</p>}
+          <EventActions event={event} files={attachments} onChoose={()=>setFileOwner(event.item.id)} detailLabel="Открыть событие"/>
+        </div>
+      </details>
     </li>
   }
   return <div className="my-day">
     <PageHeader title="Мой день" back={`/trips/${trip.id}`} backLabel="← К поездке">
-      {!access.shared&&!trip.planningDraft&&<button className="btn btn-primary day-share" onClick={()=>setSharing(true)} title="Поделиться поездкой"><CabinetIcon name="share" size={20}/>Поделиться</button>}
+      <button className="btn btn-primary day-share" onClick={()=>setProgramOpen(true)}><CabinetIcon name="share" size={20}/>Поделиться программой дня</button>
     </PageHeader>
     <h2 className="day-trip-title">{trip.title}</h2>
-    <p className="day-selected-date">{formatDay(selected)}{position && <span className="pill">{position}</span>}</p>
+    <p className="day-selected-date">{new Intl.DateTimeFormat('ru-RU',{weekday:'long'}).format(new Date(`${selected}T12:00:00`))}{position && <span className="pill">{position}</span>}</p>
     {!online && <p className="day-notice" role="status">Нет интернета. План и сохранённые файлы доступны на устройстве. Для внешних карт может понадобиться интернет.</p>}
     {!trip.startDate && !trip.endDate && <p className="muted small">Даты поездки не указаны. Показаны дни с событиями.</p>}
     <nav className="day-ribbon" aria-label="Дни путешествия">{ribbon.map((date) => <button key={date} ref={date === selected ? selectedButton : undefined} className={`day-date ${date === selected ? 'day-date-selected' : ''}`} aria-label={formatDay(date)} aria-pressed={date === selected} aria-current={date === today ? 'date' : undefined} onClick={() => choose(date)}>
       <span>{formatShort(date)}</span><small>{new Intl.DateTimeFormat('ru', { weekday: 'short' }).format(new Date(`${date}T12:00:00`))}{date===today?' · Сегодня':''}</small>
     </button>)}</nav>
     <div className="day-navigation-controls">
-    <div className="day-date-tools">
-      <button className="btn" disabled={selectedIndex <= 0} onClick={() => choose(days[selectedIndex - 1])} aria-label="Предыдущий день">←</button>
-      <label className="day-date-input"><span className="sr-only">Выбрать дату</span><input aria-label="Выбрать дату" type="date" min={days[0]} max={days.at(-1)} value={selected} onChange={(e) => { if (days.includes(e.target.value)) choose(e.target.value) }} /></label>
-      <button className="btn" disabled={selectedIndex === days.length - 1} onClick={() => choose(days[selectedIndex + 1])} aria-label="Следующий день">→</button>
-    </div>
+    <DayDatePicker days={days} selected={selected} today={today} onChoose={choose}/>
     <div className="day-toolbar">
       {days.includes(today) && selected !== today && <button className="btn btn-soft" onClick={() => choose(today)}>К сегодняшнему дню</button>}
       <Link className="btn btn-soft" to={`/trips/${trip.id}?tab=plan&view=map`}><CabinetIcon name="map" size={20}/>Карта поездки</Link>
@@ -180,6 +186,8 @@ export default function MyDay() {
     </section>
     {untimed.length > 0 && <section aria-label="События без времени"><h2 className="day-section-title">Без времени</h2><ul className="events day-events">{untimed.map(renderEvent)}</ul></section>}
     {plan.undated.length > 0 && <details className="day-undated"><summary>Без даты · {plan.undated.length}</summary><p className="muted small">Эти записи пока не привязаны к дню.</p><ul>{plan.undated.map((item) => <li key={item.id}><Link className="link" to={`/items/${item.id}`}>{item.title}</Link></li>)}</ul></details>}
+    {!access.shared&&!trip.planningDraft&&<details className="day-access-tools"><summary>Доступ к путешествию</summary><p className="muted small">Отдельная ссылка откроет всю поездку. Это не отправка программы выбранного дня.</p><button className="btn" onClick={()=>setSharing(true)}>Предоставить доступ к путешествию</button></details>}
+    {programOpen&&<DayProgramSheet text={dayProgramText(selected,events)} onClose={closeProgram}/>}
     {sharing&&<ShareSheet tripId={trip.id} title={trip.title} onClose={()=>setSharing(false)}/>}
     {fileOwner && <FileSheet ownerId={fileOwner} title={items.find((item) => item.id === fileOwner)?.title || 'Билеты и файлы'} onClose={closeFiles} />}
   </div>

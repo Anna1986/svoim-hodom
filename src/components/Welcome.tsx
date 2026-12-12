@@ -1,3 +1,4 @@
+import { TravelExample } from './TravelExample'
 import { IconSuitcase, IconCompass, IconUser } from './navigationIcons'
 /** Public, deterministic content. Imported by Vite at build time: no DB, auth or browser imports. */
 export const HOME_TITLE = 'Своим ходом — приложение для планирования путешествий и поездок'
@@ -24,10 +25,7 @@ export function Welcome() {
         <p className="welcome-sub">{HOME_SUBTITLE}</p>
         <a href="#/trips/new" className="btn btn-primary welcome-cta">Спланировать путешествие</a>
       </div>
-      <figure className="route-product">
-        <img src="./route-day.png" width="716" height="760" alt="Экран «Мой день»: ближайшее событие, время, билет и построение маршрута" fetchPriority="high" />
-        <figcaption>«Мой день» в приложении. Пример с искусственными данными.</figcaption>
-      </figure>
+      <TravelExample />
     </section>
     <div className="route-intro">
       <p className="welcome-note"><strong>Это 5 минут и без регистрации</strong></p>
@@ -44,5 +42,6 @@ export function Welcome() {
     </div>
     <PlanningHelpContent />
     <a href="#/settings" className="link welcome-login">У меня уже есть аккаунт — войти</a>
+    <p className="route-photo-credit">Фото Лиссабона: <a href="https://commons.wikimedia.org/wiki/File:View_from_Miradouro_de_Santa_Luzia,_Lisbon,_20250603_2015_9043.jpg" target="_blank" rel="noopener noreferrer">Jakub Hałun</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Кадрирование при отображении.</p>
   </div>
 }

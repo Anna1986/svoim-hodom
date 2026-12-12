@@ -14,3 +14,10 @@ test('Onest is self-hosted with Cyrillic and Latin assets and its open font lice
  for(const subset of ['cyrillic','latin'])assert.equal(readFileSync(new URL('../src/assets/fonts/onest-'+subset+'.woff2',import.meta.url)).subarray(0,4).toString(),'wOF2')
  assert.match(readFileSync(new URL('../public/fonts/OFL.txt',import.meta.url),'utf8'),/SIL OPEN FONT LICENSE/)
 })
+
+test('destination photography is local and distributed with explicit CC BY attribution',()=>{
+ const photo=readFileSync(new URL('../public/images/lisbon-alfama.jpg',import.meta.url))
+ assert.equal(photo.subarray(0,2).toString('hex'),'ffd8')
+ const attribution=readFileSync(new URL('../public/images/ATTRIBUTION.txt',import.meta.url),'utf8')
+ for(const required of ['Jakub Hałun','CC BY 4.0','https://creativecommons.org/licenses/by/4.0/','https://commons.wikimedia.org/wiki/File:','cropped for display using CSS'])assert.ok(attribution.includes(required),required)
+})

@@ -26,13 +26,22 @@ let passed=0
    const s=await setup(width);const p=s.page
    assert.deepEqual(await p.locator('.route-nav-label').allTextContents(),labels)
    assert.equal(await p.locator('h1').innerText(),'Планируйте путешествия своим ходом')
+   const photo=p.locator('.route-trip-example img');await photo.evaluate(img=>img.decode())
+   assert.equal(await photo.getAttribute('src'),'./images/lisbon-alfama.jpg')
+   assert.equal(await p.getByRole('heading',{name:'Неделя в Лиссабоне',exact:true}).count(),1)
+   assert.equal(await p.locator('.route-example-event-title').innerText(),'Прогулка по Алфаме')
+   assert.equal(await p.locator('.route-example-heading').getByText('12–18 июня 2027',{exact:true}).count(),1)
+   const card=await p.locator('.route-trip-example').evaluate(n=>{const s=getComputedStyle(n);return{border:s.borderTopColor,width:s.borderTopWidth,bg:s.backgroundColor,shadow:s.boxShadow}})
+   assert.deepEqual(card,{border:'rgb(220, 226, 236)',width:'1px',bg:'rgb(255, 255, 255)',shadow:'none'})
+   assert.equal(/\p{Extended_Pictographic}/u.test(await p.locator('.welcome').innerText()),false)
+   assert.equal(await p.locator('img[src*=route-day]').count(),0)
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
    assert.equal(await p.evaluate(()=>document.fonts.check('16px Onest','Путешествие')),true)
    assert.equal(await p.locator('.route-nav-item[aria-current=page]').count(),1)
    if(width<768){
     const geometry=await p.locator('.route-nav-item').evaluateAll(nodes=>nodes.map(n=>{const box=n.getBoundingClientRect(),icon=n.querySelector('.route-nav-icon').getBoundingClientRect(),label=n.querySelector('.route-nav-label').getBoundingClientRect();return {width:box.width,height:box.height,delta:Math.abs(icon.x+icon.width/2-label.x-label.width/2),y:label.y,iconWidth:icon.width,iconHeight:icon.height}}))
     for(const g of geometry){assert.ok(Math.abs(g.width-width/4)<1);assert.ok(g.height>=44);assert.ok(g.delta<.6);assert.equal(g.iconWidth,24);assert.equal(g.iconHeight,24);assert.ok(Math.abs(g.y-geometry[0].y)<.6)}
-   }else{assert.equal(await p.locator('.route-nav').evaluate(n=>getComputedStyle(n).position),'sticky')}
+   }else{assert.equal(await p.locator('.route-nav').evaluate(n=>getComputedStyle(n).position),'sticky');assert.ok(await p.locator('.route-nav-label').first().evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=16))}
    for(const selector of ['.welcome-cta','.route-nav-item.is-active']){
     const css=await p.locator(selector).evaluate(n=>{const s=getComputedStyle(n);return{bg:s.backgroundImage,border:s.borderTopWidth,shadow:s.boxShadow}})
     assert.equal(css.bg,'none');assert.equal(css.shadow,'none');assert.ok(parseFloat(css.border)<=1)
@@ -40,7 +49,10 @@ let passed=0
    assert.equal(await p.locator('.welcome .btn-primary').count(),2) // second CTA is the existing planning service, styled secondary.
    const primary=await p.locator('.welcome-cta').evaluate(n=>getComputedStyle(n).backgroundColor);assert.equal(primary,'rgb(33, 75, 196)')
    await p.screenshot({path:screenshots+'/'+engine+'-'+width+'.png',fullPage:true})
-   if(width===390||width===1440)await p.screenshot({path:screenshots+'/'+engine+'-'+width+'-viewport.png'})
+   if(width===390||width===1440){
+    await p.screenshot({path:screenshots+'/'+engine+'-'+width+'-viewport.png'})
+    await p.locator('.route-nav').screenshot({path:screenshots+'/'+engine+'-'+width+(width<768?'-mobile-navigation.png':'-sidebar.png')})
+   }
    await p.locator('[data-nav=calendar]').click();await p.getByRole('heading',{name:'Календарь',exact:true}).waitFor();await p.getByRole('heading',{name:'Пока нет поездок',exact:true}).waitFor();assert.equal(await p.locator('[data-nav=calendar]').getAttribute('aria-current'),'page')
    assert.equal(await p.locator('meta[name=robots]').getAttribute('content'),'noindex, nofollow')
    await p.locator('[data-nav=profile]').click();await p.getByRole('button',{name:'Регистрация',exact:true}).waitFor()

@@ -83,7 +83,7 @@ const check=async(label,fn)=>{await fn();console.log('PASS '+(++passed)+': '+lab
   })
   await check('SPA transitions use static URLs/titles and never reinitialise the counter',async()=>{
    await main.go('/settings');await p.getByRole('heading',{name:'Профиль',exact:true}).waitFor();await (await main.readyFrame()).waitForFunction(()=>window.__metrikaCalls.filter(c=>c[1]==='hit').length===2,null,{polling:50})
-   await main.go('/trips');await p.getByRole('heading',{name:'Поездки',exact:true}).waitFor();await (await main.readyFrame()).waitForFunction(()=>window.__metrikaCalls.filter(c=>c[1]==='hit').length===3,null,{polling:50})
+   await main.go('/trips');await p.getByRole('heading',{name:'Мои путешествия',exact:true}).waitFor();await (await main.readyFrame()).waitForFunction(()=>window.__metrikaCalls.filter(c=>c[1]==='hit').length===3,null,{polling:50})
    assert.equal((await main.calls()).filter(c=>c[1]==='init').length,1)
    const first=(await main.calls()).find(c=>c[1]==='hit')[2];assert.ok(first.includes('utm_source=telegram')&&first.includes('utm_medium=social'));assert.ok(!first.includes('PRIVATE_CAMPAIGN'))
   })
@@ -127,7 +127,7 @@ const check=async(label,fn)=>{await fn();console.log('PASS '+(++passed)+': '+lab
   })
   await check('withdrawal removes vendor execution and prevents later views and goals',async()=>{
    await main.go('/settings');await p.getByRole('button',{name:'Отключить аналитику',exact:true}).click();assert.equal(await p.locator('iframe').count(),0)
-   const before=main.packets.length;await main.go('/trips');await p.getByRole('heading',{name:'Поездки',exact:true}).waitFor();assert.equal(main.packets.length,before)
+   const before=main.packets.length;await main.go('/trips');await p.getByRole('heading',{name:'Мои путешествия',exact:true}).waitFor();assert.equal(main.packets.length,before)
   })
   const declined=await setup();const d=declined.page
   await check('initial refusal blocks analytics and later acceptance does not replay past operations',async()=>{

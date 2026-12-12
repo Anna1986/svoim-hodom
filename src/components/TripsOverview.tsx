@@ -43,7 +43,7 @@ function TripPreview({ trip }: { trip: Trip }) {
               <span className="trips-preview-time">{event.time || 'Без времени'}</span>
               <span>
                 <strong>{event.item.title}</strong>
-                <small className="muted">{event.label || eventTypeOf(event.item)?.label || CATEGORIES[event.item.category].one}</small>
+                <small className="muted">{eventTypeOf(event.item)?.label || event.label || CATEGORIES[event.item.category].one}</small>
               </span>
             </Link>
           </li>)}

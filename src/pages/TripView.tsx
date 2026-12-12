@@ -1,3 +1,5 @@
+import { TripOverview } from '../components/TripOverview'
+import { IconSuitcase, IconCompass, IconUser } from '../components/navigationIcons'
 import { formatTicketPrice } from '../money'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -61,6 +63,7 @@ export default function TripView() {
   const tab = requestedTab === 'plan' || requestedTab === 'packing' ? requestedTab : 'folders'
   const view = params.get('view') === 'calendar' ? 'calendar' : params.get('view') === 'map' ? 'map' : 'list'
   const folder = params.get('folder') as Category | null
+  const overview = !requestedTab && !folder
 
   const trip = useLiveQuery(async () => (await db.trips.get(id!)) ?? null, [id])
   const items = useLiveQuery(() => db.items.where('tripId').equals(id!).toArray(), [id])
@@ -86,12 +89,12 @@ export default function TripView() {
     if (next.startDate !== trip.startDate || next.endDate !== trip.endDate) void fitTripToTickets(trip.id)
   }, [trip, items, access.canEdit])
 
-  if (trip === undefined || !items || !fileCounts) return null
+  if (trip === undefined || !items || !fileCounts) return <div className="route-loading" role="status">Загружаем путешествие…</div>
   if (trip === null) {
-    return <Empty icon="🤷"><p>Поездка не найдена.</p><Link to="/trips" className="btn">К поездкам</Link></Empty>
+    return <section className="cabinet-empty"><IconSuitcase size={36}/><h1>Поездка не найдена.</h1><Link to="/trips" className="btn">К поездкам</Link></section>
   }
 
-  if (trip.trashedAt) return <Empty icon="🗑️"><p>Поездка в корзине.</p><Link to="/settings/trash" className="btn">Открыть корзину</Link></Empty>
+  if (trip.trashedAt) return <section className="cabinet-empty"><IconSuitcase size={36}/><h1>Поездка в корзине.</h1><Link to="/settings/trash" className="btn">Открыть корзину</Link></section>
   const countdown = tripCountdown(trip)
   const { byDay, undated } = buildPlan(items)
   const today = todayISO()
@@ -140,17 +143,18 @@ export default function TripView() {
   const addLink = folder ? `/trips/${trip.id}/items/new?category=${folder}` : `/trips/${trip.id}/add`
 
   return (
-    <>
-      <div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
+    <div className={overview?'route-cabinet cabinet-trip':undefined}>
+      {!overview&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
         <Link to="/trips" className="hero-back"><IconBack size={18} /> Поездки</Link>
         <span className="hero-actions" style={{ flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: 8 }}>
           {!trip.planningDraft && <button className="hero-back share-btn" onClick={() => setMembersOpen(true)}>👥 Участники</button>}
           {!access.shared && !trip.planningDraft && <button className="hero-back share-btn" onClick={() => setSharing(true)}>⤴︎ Поделиться</button>}
         </span>
-      </div>
+      </div>}
       {trip.planningOrderId && <Link className="banner" to={`${access.shared?'/planning':'/admin/orders'}/${trip.planningOrderId}`}>{trip.planningDraft?'Черновик заказа · вернуться к заявке и передаче':'Путешествие по заявке · открыть заявку'}</Link>}
       {membersOpen && <MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={() => setMembersOpen(false)} />}
       {sharing && <ShareSheet tripId={trip.id} title={trip.title} onClose={() => setSharing(false)} />}
+      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} onShare={()=>setSharing(true)}/>:<>
       <header className="hero">
         <img className="cover-img" src={coverFor(trip).src} alt="" style={{ objectPosition: coverFor(trip).position }} />
         <div className="cover-fade" />
@@ -166,7 +170,9 @@ export default function TripView() {
         <Link to={`/trips/${trip.id}/budget`} className="btn btn-soft">💰 Бюджет</Link>
       </div>
 
-      {access.shared && (
+      </>}
+
+      {!overview&&access.shared && (
         <div className="shared-note">👥 Общая поездка · {access.canEdit ? 'вы можете добавлять и менять брони' : 'только просмотр'}</div>
       )}
       {sync.ready && !sync.user && items.length > 0 && (
@@ -175,7 +181,7 @@ export default function TripView() {
 
       <div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
         <button role="tab" aria-selected={tab === 'folders'} className={`tab ${tab === 'folders' ? 'tab-active' : ''}`} onClick={() => setParams({}, { replace: true })}>
-          <IconTicket size={20} /> Брони и билеты
+          {overview?<IconSuitcase size={20}/>:<IconTicket size={20}/>} Брони и билеты
         </button>
         <button role="tab" aria-selected={tab === 'plan'} className={`tab ${tab === 'plan' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'plan', ...(view !== 'list' ? { view } : {}) }, { replace: true })}>
           <IconCalendar size={20} /> План
@@ -236,7 +242,7 @@ export default function TripView() {
             const n = c === 'route' ? (trip.startDate && trip.endDate ? dayNo(trip, trip.endDate) : byDay.length) : items.filter((i) => i.category === c).length
             return (
               <button key={c} className="folder" onClick={() => setParams({ folder: c })}>
-                <CatIcon c={c} size={76} className="folder-img" />
+                {overview ? (c==='route'||c==='car'?<IconCompass size={24}/>:c==='voucher'?<IconUser size={24}/>:<IconSuitcase size={24}/>) : <CatIcon c={c} size={76} className="folder-img" />}
                 <span className="folder-count">{n}</span>
                 <span className="folder-foot">
                   <span className="folder-label">{CATEGORIES[c].label}</span>
@@ -333,6 +339,6 @@ export default function TripView() {
       </div>
       {leaveErr && <div className="error">{leaveErr}</div>}
 
-    </>
+    </div>
   )
 }

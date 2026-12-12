@@ -1,0 +1,81 @@
+key: paris
+path: images/destinations/paris.jpg
+title: File:Front de Seine as seen from Pont Mirabeau 140412 1.jpg
+author: DXR
+license: CC BY-SA 3.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/3.0
+source: https://commons.wikimedia.org/wiki/File:Front_de_Seine_as_seen_from_Pont_Mirabeau_140412_1.jpg
+width: 960
+height: 384
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: moskva
+path: images/destinations/moskva.jpg
+title: File:View to Moscow river from Bolshoy Moskvoretsky Bridge.jpg
+author: This photo was taken by Anton Zelenov.
+Please credit this with : Photo : Anton Zelenov in the immediate vicinity of the image.
+If you use one of my photos, please email me (account needed) or leave me a short message on my discussion page.
+It would be greatly appreciated.
+Do not copy this image illegally by ignoring the terms of the license below, as it is not in the public domain.
+
+If you would like special permission to use, license, or purchase the image please contact me to negotiate terms.
+license: CC BY 3.0
+licenseUrl: https://creativecommons.org/licenses/by/3.0
+source: https://commons.wikimedia.org/wiki/File:View_to_Moscow_river_from_Bolshoy_Moskvoretsky_Bridge.jpg
+width: 960
+height: 324
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: saint-petersburg
+path: images/destinations/saint-petersburg.jpg
+title: File:Palace Bridge 2016-07 1469040988.jpg
+author: Artyom Svetlov
+license: CC BY 4.0
+licenseUrl: https://creativecommons.org/licenses/by/4.0
+source: https://commons.wikimedia.org/wiki/File:Palace_Bridge_2016-07_1469040988.jpg
+width: 960
+height: 480
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: istanbul
+path: images/destinations/istanbul.jpg
+title: File:Istanbul City skyline at Sunset.jpg
+author: Husain007
+license: CC BY-SA 4.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/4.0
+source: https://commons.wikimedia.org/wiki/File:Istanbul_City_skyline_at_Sunset.jpg
+width: 960
+height: 720
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: mountains
+path: images/destinations/mountains.jpg
+title: File:Barn on Mastlé mountain Gherdëina.jpg
+author: This Photo was taken by Wolfgang Moroder.  
+
+Feel free to use my photos, but please mention me as the author and send me a  message. 
+
+
+
+This image is not in the public domain. Please respect the copyright protection. It may only be used according to the rules mentioned here. This specifically excludes use in social media, if applicable terms of the licenses listed here are not appropriate.
+
+
+
+Please do not upload an updated image here without consultation with the Author. The author would like to make corrections only at his own source. This ensures that the changes are preserved.Please if you think that any changes should be required, please inform the author.Otherwise you can upload a new image with a new name. Please use one of the templates derivative or extract.
+license: CC BY-SA 3.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/3.0
+source: https://commons.wikimedia.org/wiki/File:Barn_on_Mastl%C3%A9_mountain_Gherd%C3%ABina.jpg
+width: 960
+height: 640
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: coast
+path: images/destinations/coast.jpg
+title: File:Santorin (GR), Exomytis, Vlychada Beach -- 2017 -- 2999.jpg
+author: Dietmar Rabich
+license: CC BY-SA 4.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/4.0
+source: https://commons.wikimedia.org/wiki/File:Santorin_(GR),_Exomytis,_Vlychada_Beach_--_2017_--_2999.jpg
+width: 960
+height: 640
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.

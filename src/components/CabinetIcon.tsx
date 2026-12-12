@@ -18,7 +18,10 @@ import clock from '../assets/cabinet-icons/clock.svg'
 import map_pin from '../assets/cabinet-icons/map-pin.svg'
 import share from '../assets/cabinet-icons/share.svg'
 import plus from '../assets/cabinet-icons/plus.svg'
-const icons = {'sun':sun,'clock':clock,'map-pin':map_pin,'share':share,'plus':plus,'plane':plane,'train':train,'bed':bed,'car':car,'ticket':ticket,'file-text':file_text,'shield':shield,'route':route,'users':users,'map':map,'wallet':wallet,'backpack':backpack,'calendar':calendar,'dots':dots}
+import photo from '../assets/cabinet-icons/photo.svg'
+import download from '../assets/cabinet-icons/download.svg'
+import trash from '../assets/cabinet-icons/trash.svg'
+const icons = {'photo':photo,'download':download,'trash':trash,'sun':sun,'clock':clock,'map-pin':map_pin,'share':share,'plus':plus,'plane':plane,'train':train,'bed':bed,'car':car,'ticket':ticket,'file-text':file_text,'shield':shield,'route':route,'users':users,'map':map,'wallet':wallet,'backpack':backpack,'calendar':calendar,'dots':dots}
 export type CabinetIconName = keyof typeof icons
 export function CabinetIcon({name,size=24}: {name:CabinetIconName;size?:number}) {
   return <span className="cabinet-icon" data-icon={name} aria-hidden="true" style={{width:size,height:size,maskImage:`url("${icons[name]}")`,WebkitMaskImage:`url("${icons[name]}")`}}/>

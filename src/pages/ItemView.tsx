@@ -8,7 +8,8 @@ import { formatDateTime } from '../format'
 import { CopyValue, Empty, Linkify, PageHeader } from '../components/ui'
 import { Attachments } from '../components/Attachments'
 import { useTripAccess } from '../members'
-import { CatIcon } from '../components/icons'
+import { BookingSummary,BookingFiles,bookingIcons } from '../components/BookingCard'
+import { CabinetIcon } from '../components/CabinetIcon'
 import { useEffect, useState } from 'react'
 import { eventPeople, type EventPerson } from '../eventMembers'
 import { EventMembersSheet } from '../components/EventMembersSheet'
@@ -56,9 +57,11 @@ export default function ItemView() {
   }
 
   return (
-    <>
+    <div className="booking-page booking-detail">
       <PageHeader title={item.title} back={tripBack} backLabel={`← ${trip?.title ?? 'Поездка'}`} />
-      <div className="kind-label"><CatIcon c={item.category} size={36} /> {eventTypeOf(item) ? `${eventTypeOf(item)!.icon} ${eventTypeOf(item)!.label}` : cfg.one}</div>
+      <div className="booking-kind"><CabinetIcon name={bookingIcons[item.category]} size={24}/>{eventTypeOf(item)?.label||cfg.one}</div>
+      <section className="booking-card" aria-label="Основная информация"><BookingSummary key={item.id} item={item}/><BookingFiles key={item.id} item={item}/></section>
+      <details className="booking-detail-more"><summary>Подробнее</summary>
 
       <dl className="details">
             {formatTicketPrice(item.ticketPrice) && <><dt>{item.category === 'hotel' ? 'Стоимость за весь период' : 'Стоимость'}</dt><dd className="strong">{formatTicketPrice(item.ticketPrice)}</dd></>}
@@ -78,6 +81,7 @@ export default function ItemView() {
 
       {item.notes && <p className="description"><Linkify text={item.notes} /></p>}
 
+      </details>
       {item.category === 'voucher' && access.role === 'owner' && (
         <section className="section">
           <h2>Участники события</h2>
@@ -89,12 +93,12 @@ export default function ItemView() {
             <span className="person-body"><span className="person-name">{p.name}</span><span className="muted small">{p.scope === 'trip' ? 'Доступ ко всей поездке' : 'Участник события'}</span></span>
           </li>)}</ul>}
           <p className="muted small">Список обновляется при возвращении в приложение.</p>
-          <button className="btn btn-soft" onClick={() => setMembersOpen(true)}>👥 Добавить участника</button>
+          <button className="btn btn-soft" onClick={() => setMembersOpen(true)}><CabinetIcon name="users" size={20}/>Добавить участника</button>
         </section>
       )}
       {membersOpen && item.category === 'voucher' && access.role === 'owner' && <EventMembersSheet itemId={item.id} title={item.title} onClose={() => setMembersOpen(false)} />}
 
-      <Attachments ownerType="item" ownerId={item.id} readOnly={!access.canEdit} />
+      <Attachments key={item.id} ownerType="item" ownerId={item.id} readOnly={!access.canEdit} />
 
       {access.canEdit && (
         <div className="form-actions">
@@ -102,6 +106,6 @@ export default function ItemView() {
           <button className="btn btn-danger" onClick={remove}>Удалить</button>
         </div>
       )}
-    </>
+    </div>
   )
 }

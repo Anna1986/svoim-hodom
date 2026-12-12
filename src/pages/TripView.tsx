@@ -1,3 +1,5 @@
+import { BookingCard,bookingIcons } from '../components/BookingCard'
+import { PageHeader } from '../components/ui'
 import { TripActions } from '../components/TripActions'
 import { CabinetIcon, type CabinetIconName } from '../components/CabinetIcon'
 import { TripOverview } from '../components/TripOverview'
@@ -8,7 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CATEGORIES, CATEGORY_ORDER, db, trashTrip, eventTypeOf, type Category, type Item } from '../db'
 import { formatDay, formatRangeShort, formatShort, plural, todayISO } from '../format'
 import { buildPlan, fittedDates, fitTripToTickets, tripCountdown, tripPhase } from '../trip'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ShareSheet } from '../components/ShareSheet'
 import { MembersSheet } from '../components/MembersSheet'
 import { leaveTrip, useTripAccess } from '../members'
@@ -68,6 +70,8 @@ export default function TripView() {
   const view = params.get('view') === 'calendar' ? 'calendar' : params.get('view') === 'map' ? 'map' : 'list'
   const folder = params.get('folder') as Category | null
   const overview = !requestedTab && !folder
+  const selectedCategory=useRef<HTMLAnchorElement>(null)
+  const bookingFolder=tab==='folders'&&!!folder&&folder!=='route'&&!!CATEGORIES[folder]
 
   const trip = useLiveQuery(async () => (await db.trips.get(id!)) ?? null, [id])
   const items = useLiveQuery(() => db.items.where('tripId').equals(id!).toArray(), [id])
@@ -92,6 +96,8 @@ export default function TripView() {
     const next = fittedDates(trip, items)
     if (next.startDate !== trip.startDate || next.endDate !== trip.endDate) void fitTripToTickets(trip.id)
   }, [trip, items, access.canEdit])
+
+  useEffect(()=>{if(bookingFolder)selectedCategory.current?.scrollIntoView?.({block:'nearest',inline:'center'})},[folder,bookingFolder,trip?.id])
 
   if (trip === undefined || !items || !fileCounts) return <div className="route-loading" role="status">Загружаем путешествие…</div>
   if (trip === null) {
@@ -147,8 +153,8 @@ export default function TripView() {
   const addLink = folder ? `/trips/${trip.id}/items/new?category=${folder}` : `/trips/${trip.id}/add`
 
   return (
-    <div className={overview?'route-cabinet cabinet-trip':undefined}>
-      {!overview&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
+    <div className={overview?'route-cabinet cabinet-trip':bookingFolder?'booking-page':undefined}>
+      {!overview&&!bookingFolder&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
         <Link to="/trips" className="hero-back"><IconBack size={18} /> Поездки</Link>
         <span className="hero-actions" style={{ flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: 8 }}>
           {!trip.planningDraft && <button className="hero-back share-btn" onClick={() => setMembersOpen(true)}>👥 Участники</button>}
@@ -158,7 +164,12 @@ export default function TripView() {
       {trip.planningOrderId && <Link className="banner" to={`${access.shared?'/planning':'/admin/orders'}/${trip.planningOrderId}`}>{trip.planningDraft?'Черновик заказа · вернуться к заявке и передаче':'Путешествие по заявке · открыть заявку'}</Link>}
       {membersOpen && <MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={() => setMembersOpen(false)} />}
       {sharing && <ShareSheet tripId={trip.id} title={trip.title} onClose={() => setSharing(false)} />}
-      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} onShare={()=>setSharing(true)} actions={<TripActions tripId={trip.id} access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:<>
+      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} onShare={()=>setSharing(true)} actions={<TripActions tripId={trip.id} access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:bookingFolder?<>
+        <PageHeader title={CATEGORIES[folder!].label} back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`}/>
+        <p className="booking-trip-dates">{formatRangeShort(trip.startDate,trip.endDate)}</p>
+        <nav className="booking-category-nav" aria-label="Категории билетов и бронирований">{CATEGORY_ORDER.filter(c=>c!=='route').map(c=><Link key={c} ref={folder===c?selectedCategory:undefined} to={`/trips/${trip.id}?folder=${c}`} aria-current={folder===c?'page':undefined}><CabinetIcon name={bookingIcons[c]} size={18}/>{CATEGORIES[c].label}<span>{items.filter(i=>i.category===c).length}</span></Link>)}</nav>
+        <details className="booking-trip-tools"><summary>Действия с путешествием</summary><div className="booking-trip-actions">{!trip.planningDraft&&<button className="btn" onClick={()=>setMembersOpen(true)}>Попутчики</button>}{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={()=>setSharing(true)}>Предоставить доступ к путешествию</button>}{access.canEdit&&<Link className="btn" to={`/trips/${trip.id}/edit`}>Изменить путешествие</Link>}{access.shared?<button className="btn" onClick={leave}>{leaving?'Точно выйти из поездки?':'Выйти из поездки'}</button>:<button className="btn btn-danger" onClick={remove}>В корзину — путешествие</button>}</div></details>
+      </>:<>
       <header className="hero">
         <img className="cover-img" src={coverFor(trip).src} alt="" style={{ objectPosition: coverFor(trip).position }} />
         <div className="cover-fade" />
@@ -183,7 +194,7 @@ export default function TripView() {
         <Link to="/settings" className="banner">☁️ Сохраните поездку в аккаунте — чтобы не потерять её и открыть на другом устройстве →</Link>
       )}
 
-      {!overview&&<div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
+      {!overview&&!bookingFolder&&<div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
         <button role="tab" aria-selected={tab === 'folders'} className={`tab ${tab === 'folders' ? 'tab-active' : ''}`} onClick={() => setParams({}, { replace: true })}>
           {overview?<IconSuitcase size={20}/>:<IconTicket size={20}/>} Брони и билеты
         </button>
@@ -313,16 +324,15 @@ export default function TripView() {
 
       {tab === 'folders' && folder && folder !== 'route' && CATEGORIES[folder] && (
         <section>
-          <button className="back back-btn" onClick={() => setParams({}, { replace: true })}>← Все брони и билеты</button>
-          <h2 className="folder-heading"><CatIcon c={folder} size={48} /> {CATEGORIES[folder].label}</h2>
+          <h2 className="route-sr-only">Список билетов и бронирований</h2>
           {(() => {
             const list = items
               .filter((i) => i.category === folder)
               .sort((a, b) => (a.startDate + a.startTime || '9').localeCompare(b.startDate + b.startTime || '9'))
             return list.length ? (
-              <div className="rows">{list.map((it) => <ItemRow key={it.id} item={it} fileCount={fileCounts[it.id] ?? 0} />)}</div>
+              <div className="booking-list">{list.map((it) => <BookingCard key={it.id} item={it}/>)}</div>
             ) : (
-              <p className="muted">Пока пусто.</p>
+              <div className="booking-empty"><CabinetIcon name={bookingIcons[folder]} size={32}/><h3>Здесь появятся ваши бронирования</h3><p className="muted">Пока пусто.</p><p className="muted small">Добавьте PDF, фотографию или заполните запись вручную.</p></div>
             )
           })()}
           {access.canEdit && <Link to={addLink} className="btn btn-soft add-inline">+ Добавить {CATEGORIES[folder].add}</Link>}
@@ -336,7 +346,7 @@ export default function TripView() {
         </section>
       )}
 
-      {!overview&&<div className="form-actions page-actions">
+      {!overview&&!bookingFolder&&<div className="form-actions page-actions">
         {access.canEdit && <Link to={`/trips/${trip.id}/edit`} className="btn">Изменить</Link>}
         {access.shared
           ? <button className="btn btn-danger" onClick={leave}>{leaving ? 'Точно выйти из поездки?' : 'Выйти из поездки'}</button>

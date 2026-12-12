@@ -10,6 +10,7 @@ import './styles.css'
 import './design-system.css'
 import './cabinet.css'
 import './my-day.css'
+import './bookings.css'
 
 // Ссылки из писем (сброс пароля, подтверждение почты) — до отрисовки приложения
 handleAuthRedirect()

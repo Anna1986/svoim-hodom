@@ -1,3 +1,4 @@
+import { CabinetIcon } from './CabinetIcon'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addAttachments, db, type Attachment, type OwnerType } from '../db'
@@ -36,10 +37,8 @@ export function LocalAttachmentLink({ a, className = '', children }: { a: Attach
   </>
 }
 
-function fileIcon(mime: string): string {
-  if (mime === 'application/pdf') return '📕'
-  if (mime.startsWith('image/')) return '🖼️'
-  return '📄'
+function fileIcon(mime:string) {
+  return <CabinetIcon name={mime.startsWith('image/')?'photo':'file-text'} size={24}/>
 }
 
 function canShareFiles(): boolean {
@@ -78,9 +77,9 @@ function Tile({ a, readOnly }: { a: Attachment; readOnly: boolean }) {
         {error && <span className="error small" role="alert">{error}</span>}
       </div>
       <div className="att-actions">
-        {canShareFiles() && <button type="button" className="icon-btn" onClick={share} aria-label="Поделиться или сохранить">⤴︎</button>}
-        <a className="icon-btn" href={url || undefined} download={a.name} aria-label="Скачать">⬇︎</a>
-        {!readOnly && <button type="button" className="icon-btn icon-danger" onClick={remove} aria-label="Удалить">✕</button>}
+        {canShareFiles() && <button type="button" className="icon-btn" onClick={share} aria-label="Поделиться или сохранить"><CabinetIcon name="share" size={20}/></button>}
+        <a className="icon-btn" href={url || undefined} download={a.name} aria-label="Скачать"><CabinetIcon name="download" size={20}/></a>
+        {!readOnly && <button type="button" className="icon-btn icon-danger" onClick={remove} aria-label="Удалить"><CabinetIcon name="trash" size={20}/></button>}
       </div>
     </li>
   )
@@ -115,7 +114,7 @@ export function Attachments({ ownerType, ownerId, readOnly = false }: { ownerTyp
       {!readOnly && (
         <label className={`btn btn-soft att-add ${busy ? 'disabled' : ''}`}>
           <input type="file" multiple hidden onChange={onPick} disabled={busy} />
-          {busy ? 'Сохраняю…' : '📎 Прикрепить файл'}
+          {busy ? 'Сохраняю…' : 'Прикрепить файл'}
         </label>
       )}
     </section>
@@ -132,7 +131,7 @@ export function PendingFiles({ files, onChange }: { files: File[]; onChange: (f:
           {files.map((f, i) => (
             <li key={i}>
               <span>{fileIcon(f.type)} {f.name}</span>
-              <button type="button" className="icon-btn icon-danger" onClick={() => onChange(files.filter((_, j) => j !== i))} aria-label="Убрать">✕</button>
+              <button type="button" className="icon-btn icon-danger" onClick={() => onChange(files.filter((_, j) => j !== i))} aria-label="Убрать"><CabinetIcon name="trash" size={20}/></button>
             </li>
           ))}
         </ul>
@@ -150,7 +149,7 @@ export function PendingFiles({ files, onChange }: { files: File[]; onChange: (f:
             onChange([...files, ...picked])
           }}
         />
-        📎 Прикрепить файл
+        Прикрепить файл
       </label>
     </div>
   )

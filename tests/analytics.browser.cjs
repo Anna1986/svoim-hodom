@@ -99,7 +99,7 @@ const check=async(label,fn)=>{await fn();console.log('PASS '+(++passed)+': '+lab
    }
   })
   await check('new invitation emits once, reuse/copy does not repeat it or expose a token',async()=>{
-   await main.go('/trips/'+tripId);await p.getByRole('button',{name:/Участники/}).click();const dialog=p.getByRole('dialog',{name:'Участники поездки'})
+   await main.go('/trips/'+tripId);await p.getByRole('button',{name:'Попутчики',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Участники поездки'})
    await dialog.getByRole('button',{name:'Отправить приглашение',exact:true}).click();await main.waitGoal('companion_invited',1)
    await dialog.getByRole('button',{name:'Отправить приглашение',exact:true}).click();assert.equal((await main.goals('companion_invited')).length,1)
    await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()

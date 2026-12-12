@@ -234,7 +234,7 @@ async function snapshot(page) {
    await p.goto(base + '/#/trips/day-v2?tab=plan&view=calendar'); await p.locator('.cal-grid').first().waitFor()
    await p.goto(base + '/#/trips/day-v2?tab=plan&view=map'); await p.locator('.leaflet-container').waitFor()
    await p.goto(base + '/#/trips/day-v2/budget'); await p.getByRole('heading', { name: 'Бюджет', exact: true }).waitFor()
-   await p.goto(base + '/#/trips/day-v2'); await p.getByRole('button', { name: 'Участники', exact: true }).click()
+   await p.goto(base + '/#/trips/day-v2'); await p.getByRole('button', { name: 'Попутчики', exact: true }).click()
    await p.getByRole('dialog').waitFor(); await p.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
    await p.getByRole('button', { name: 'Поделиться', exact: true }).click(); await p.getByRole('dialog').waitFor()
    await p.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()

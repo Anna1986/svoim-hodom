@@ -65,7 +65,7 @@ export default function App() {
 
   return (
     <div className="app route-shell">
-      <AppNavigation pathname={pathname} search={search} unread={supportUnread} account={sync.user ? <AccountBadge /> : undefined} />
+      <AppNavigation pathname={pathname} search={search} unread={supportUnread} account={sync.user ? <AccountBadge compact /> : undefined} />
       <main className="main route-main" id="main-content" tabIndex={-1}>
         <AnalyticsConsent />
         <MissingNamePrompt key={sync.user?.id} />

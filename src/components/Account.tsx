@@ -25,9 +25,14 @@ export function Avatar({ size = 32 }: { size?: number }) {
   )
 }
 
-export function SyncLine() {
+export function SyncLine({compact=false}: {compact?:boolean}) {
   const s = useSyncState()
   if (!s.user) return null
+  if(compact){
+    const full=s.syncing?'Синхронизация…':s.error?s.error:!navigator.onLine?`Нет сети — изменения отправятся позже${s.pending?` (${s.pending})`:''}`:s.pending?`Ожидают отправки: ${s.pending}`:`Синхронизировано${s.lastSync?` · ${ago(s.lastSync)}`:''}`
+    const short=s.syncing?'Синхронизация…':s.error?'Ошибка синхронизации':!navigator.onLine?'Без сети':s.pending?`К отправке: ${s.pending}`:'Сохранено'
+    return <span className={'sync-line sync-compact'+(s.error?' sync-error':'')} title={full} aria-label={full}>{short}</span>
+  }
   if (s.syncing) return <span className="sync-line">⟳ Синхронизация…</span>
   if (s.error) return <span className="sync-line sync-error">⚠️ {s.error}</span>
   if (!navigator.onLine) return <span className="sync-line">Нет сети — изменения отправятся позже{s.pending ? ` (${s.pending})` : ''}</span>
@@ -44,7 +49,7 @@ export function AccountBadge({ compact = false }: { compact?: boolean }) {
       <Avatar size={compact ? 36 : 40} />
       <div className="account-badge-text">
         <span className="account-name">{displayName(s.user)}</span>
-        <SyncLine />
+        <SyncLine compact={compact} />
       </div>
     </div>
   )

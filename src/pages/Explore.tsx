@@ -2,12 +2,12 @@ import { reachGoalOnce } from '../analytics'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { db, newId } from '../db'
-import { coverByKey } from '../covers'
+import {DestinationPhoto} from '../components/DestinationPhoto'
+import {CabinetIcon} from '../components/CabinetIcon'
 import { aviasalesHot, aviasalesSearch, customDestination, matchesDestination, REGIONS, DESTINATIONS, HOME_CITIES, loadHome, MOODS, setHome, type Destination, type Mood, type Place } from '../explore'
 import { formatRangeShort } from '../format'
 import { useSyncState } from '../sync'
 import { PageHeader } from '../components/ui'
-import { IconCalendar, IconPin } from '../components/icons'
 
 function isoIn(days: number): string {
   const d = new Date()
@@ -16,20 +16,18 @@ function isoIn(days: number): string {
 }
 
 function DestCard({ d, depart, ret, origin, onPlan }: { d: Destination; depart: string; ret: string; origin: Place | null; onPlan: (d: Destination) => void }) {
-  const cover = coverByKey(d.cover)
   return (
     <li className="deal">
       <div className="deal-cover">
-        <img className="cover-img" src={cover.src} alt="" loading="lazy" style={{ objectPosition: cover.position }} />
-        <div className="cover-fade" />
+        <DestinationPhoto destination={d}/>
         <div className="deal-info">
-          <div className="deal-city">{d.city}</div>
-          {d.country !== d.city && <div className="hero-row small-row"><IconPin size={15} /> {d.country}</div>}
+          <h3 className="deal-city">{d.city}</h3>
+          {d.country !== d.city && <div className="destination-country"><CabinetIcon name="map-pin" size={15}/> {d.country}</div>}
           <div className="deal-blurb">{d.blurb}</div>
         </div>
       </div>
       <div className="deal-actions">
-        {origin && !d.custom ? <a className="btn btn-primary" href={aviasalesSearch(origin.code, d.code, depart, ret)} target="_blank" rel="noopener">Билеты ↗</a> : <span className="muted small">{d.custom ? 'Билеты ищутся отдельно' : 'Выберите город вылета для билетов'}</span>}
+        {origin && !d.custom ? <a className="btn btn-soft" href={aviasalesSearch(origin.code, d.code, depart, ret)} target="_blank" rel="noopener">Билеты ↗</a> : <span className="muted small">{d.custom ? 'Билеты ищутся отдельно' : 'Выберите город вылета для билетов'}</span>}
         <button className="btn" onClick={() => onPlan(d)}>Запланировать</button>
       </div>
     </li>
@@ -101,9 +99,9 @@ export default function Explore() {
   const list = [...DESTINATIONS, ...custom].filter((d) => d.code !== home?.code && (!mood || d.moods.includes(mood)) && (!region || d.region === region) && matchesDestination(d, query))
 
   return (
-    <>
-      <PageHeader title="Куда поехать" />
-      <p className="muted lead">Идеи для поездки. Цены и билеты откроются на Авиасейлс сразу с вашими датами.</p>
+    <div className="planner-page explore-page">
+      <PageHeader title="Куда поехать"><Link to="/planning/new" className="btn btn-primary">Заказать план путешествия</Link></PageHeader>
+      <p className="planner-intro">Найдите направление для следующей поездки. Запланируйте её самостоятельно или закажите индивидуальный план.</p>
 
       <div className="section explore-params">
         <label className="field">
@@ -124,30 +122,30 @@ export default function Explore() {
           </label>
         </div>
         <div className="explore-dates">
-          <IconCalendar size={16} className="ic-blue" /> {formatRangeShort(depart, ret)}{!ret && ' · в одну сторону'}
+          <CabinetIcon name="calendar" size={16}/> {formatRangeShort(depart, ret)}{!ret && ' · в одну сторону'}
           {ret && <button className="link-btn" onClick={() => setRet('')}>Без обратного билета</button>}
         </div>
         {home && (
           <a className="hot-link" href={aviasalesHot(home.code)} target="_blank" rel="noopener">
-            🔥 Горячие билеты · {home.name} ↗
+            <CabinetIcon name="plane" size={18}/> Горячие билеты · {home.name} ↗
           </a>
         )}
       </div>
 
-      <div className="section">
+      <div className="section explore-search">
         <label className="field"><span>Поиск направления</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Страна или город" /></label>
         <label className="field"><span>Регион</span><select aria-label="Регион" value={region} onChange={e => setRegion(e.target.value)}><option value="">Все регионы</option>{REGIONS.map(r => <option key={r}>{r}</option>)}</select></label>
       </div>
       <div className="chips">
-        <button className={`chip ${mood === '' ? 'chip-active' : ''}`} onClick={() => setMood('')}>Все</button>
-        {MOODS.map(m => <button key={m.key} className={`chip ${mood === m.key ? 'chip-active' : ''}`} onClick={() => setMood(m.key)}>{m.label}</button>)}
+        <button aria-pressed={mood === ''} className={`chip ${mood === '' ? 'chip-active' : ''}`} onClick={() => setMood('')}>Все</button>
+        {MOODS.map(m => <button key={m.key} aria-pressed={mood === m.key} className={`chip ${mood === m.key ? 'chip-active' : ''}`} onClick={() => setMood(m.key)}>{m.label}</button>)}
       </div>
       {REGIONS.map(r => {
         const group = list.filter(d => d.region === r)
         return group.length ? <section key={r} className="group"><h2>{r}</h2><ul className="deals">{group.map(d => <DestCard key={d.code} d={d} depart={depart} ret={ret} origin={home} onPlan={plan} />)}</ul></section> : null
       })}
       {!list.length && <p className="muted">Направления не найдены. Добавьте свой вариант ниже.</p>}
-      <section className="section"><h2>Свой вариант</h2><p className="muted small">Сохраните произвольную страну или город. Направление останется в этом браузере, а созданное путешествие будет синхронизироваться с аккаунтом.</p>
+      <section className="section explore-custom"><h2><CabinetIcon name="map-pin" size={22}/>Свой вариант</h2><p className="muted small">Сохраните произвольную страну или город. Направление останется в этом браузере, а созданное путешествие будет синхронизироваться с аккаунтом.</p>
         <form className="form" onSubmit={saveCustom}>
           <label className="field"><span>Страна</span><input maxLength={100} value={country} onChange={e => setCountry(e.target.value)} /></label>
           <label className="field"><span>Город</span><input maxLength={100} value={city} onChange={e => setCity(e.target.value)} /></label>
@@ -155,7 +153,7 @@ export default function Explore() {
           <button className="btn btn-primary">Сохранить направление</button>
         </form>
       </section>
-      <Link to="/planning/new" className="btn btn-soft">Заказать план путешествия</Link>
-    </>
+      <a className="photo-credits" href={import.meta.env.BASE_URL+'images/destinations/ATTRIBUTION.txt'} target="_blank" rel="noopener">Авторы и лицензии фотографий</a>
+    </div>
   )
 }

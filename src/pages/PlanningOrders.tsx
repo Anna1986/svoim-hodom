@@ -6,6 +6,8 @@ import { isAdmin } from '../admin'
 import { addOrderComment, composeOrder, deliverOrder, getOrder, listOrders, orderComments, planningCustomers, setOrderStatus, type PlanningComment, type PlanningCustomer, type PlanningOrder } from '../planning'
 import { HOLIDAYS, ORDER_STATUSES, type OrderStatus } from '../planningModel'
 import { formatRangeShort } from '../format'
+import {CabinetIcon} from '../components/CabinetIcon'
+import {PlanningOrderCard} from '../components/PlanningOrderCard'
 
 function useOrderAccess(admin: boolean) {
   const {user,ready}=useSyncState()
@@ -18,7 +20,7 @@ function useOrderAccess(admin: boolean) {
   return {user,ready,allowed:!!user&&(!admin||(checked?.uid===user.id&&checked.ok)),checking:!!user&&admin&&checked?.uid!==user.id}
 }
 function Denied({admin}:{admin:boolean}) {
-  return <><PageHeader title={admin?'Заказы на составление путешествий':'Мои заявки'} back="/trips" /><p className="muted">{admin?'Раздел доступен только авторизованным администраторам.':'Войдите в аккаунт, чтобы увидеть свои заявки.'}</p><Link className="btn" to="/settings">Профиль</Link></>
+  return <div className="planner-page planning-orders-page"><PageHeader title={admin?'Заказы на составление путешествий':'Мои заявки'} back="/trips" /><p className="muted">{admin?'Раздел доступен только авторизованным администраторам.':'Войдите в аккаунт, чтобы увидеть свои заявки.'}</p><Link className="btn" to="/settings">Профиль</Link></div>
 }
 export function PlanningOrders({admin=false}:{admin?:boolean}) {
   const {user,ready,allowed,checking}=useOrderAccess(admin)
@@ -39,21 +41,23 @@ export function PlanningOrders({admin=false}:{admin?:boolean}) {
     const c=customers.find(c=>c.user_id===o.customer_id)
     return (!status||o.status===status)&&`${o.details.destination} ${o.details.origin} ${o.id} ${c?.name||''} ${c?.email||''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
   })
-  return <><PageHeader title={admin?'Заказы на составление путешествий':'Мои заявки'} back={admin?'/admin':'/trips'} />
+  return <div className="planner-page planning-orders-page"><PageHeader title={admin?'Заказы на составление путешествий':'Мои заявки'} back={admin?'/admin':'/trips'}>
     {!admin&&<Link to="/planning/new" className="btn btn-primary">Заказать план путешествия</Link>}
-    {rows&&<div className="planning-counts" aria-label="Количество заявок по статусам">{Object.entries(ORDER_STATUSES).map(([key,label])=><button key={key} className={`chip ${status===key?'chip-active':''}`} onClick={()=>setStatus(status===key?'':key)}>{label}: {rows.filter(o=>o.status===key).length}</button>)}</div>}
-    <div className="section">
+    </PageHeader>
+    <p className="planner-intro">{admin?'Новые заявки, пожелания заказчиков и работа над путешествиями.':'Ваши пожелания, статус работы и готовое путешествие — здесь.'}</p>
+    {rows&&<div className="planning-counts" aria-label="Количество заявок по статусам">{Object.entries(ORDER_STATUSES).map(([key,label])=><button key={key} aria-pressed={status===key} className={`chip ${status===key?'chip-active':''}`} onClick={()=>setStatus(status===key?'':key)}>{label}: {rows.filter(o=>o.status===key).length}</button>)}</div>}
+    <div className="section planning-order-filters">
       <label className="field"><span>Поиск заявок</span><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={admin?'Направление, заказчик или номер':'Направление или номер заявки'} /></label>
       <label className="field"><span>Статус</span><select aria-label="Статус" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Все статусы</option>{Object.entries(ORDER_STATUSES).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}
     {!rows&&!error&&<p className="muted">Загружаю заявки…</p>}
-    {filtered?.length===0&&<p className="muted">Заявок не найдено.</p>}
-    <div className="rows">{filtered?.map(o=>{
+    {filtered?.length===0&&<div className="planning-empty"><CabinetIcon name="file-text" size={32}/><p className="muted">Заявок не найдено.</p></div>}
+    <div className="rows planning-order-list">{filtered?.map(o=>{
       const c=customers.find(c=>c.user_id===o.customer_id)
-      return <Link key={o.id} to={`${prefix}/${o.id}`} className="row"><span className="row-body"><span className="row-title">{o.details.destination}</span><span className="row-sub">{ORDER_STATUSES[o.status]} · {new Date(o.created_at).toLocaleDateString('ru-RU')}</span>{admin&&c&&<span className="row-sub">{c.name} · {c.email}</span>}<span className="row-sub">{o.details.origin} · {o.details.duration} дней</span></span></Link>
+      return <PlanningOrderCard key={o.id} order={o} customer={admin?c:undefined} prefix={prefix}/>
     })}</div>
-  </>
+  </div>
 }
 export function PlanningOrderView({admin=false}:{admin?:boolean}) {
   const {id}=useParams(),navigate=useNavigate(),[params]=useSearchParams()
@@ -70,21 +74,21 @@ export function PlanningOrderView({admin=false}:{admin?:boolean}) {
   if(!allowed)return <Denied admin={admin}/>
   if(!order)return <><PageHeader title="Заявка" back={admin?'/admin/orders':'/planning'}/><p className={error?'error':'muted'}>{error||(order===null?'Заявка не найдена или недоступна.':'Загружаю заявку…')}</p></>
   const d=order.details, mine=order.planner_id===user!.id
-  return <><PageHeader title={`Заявка · ${d.destination}`} back={admin?'/admin/orders':'/planning'}/>
+  return <div className={`planner-page planning-detail-page ${admin?'planning-admin-detail':''}`}><PageHeader title={`Заявка · ${d.destination}`} back={admin?'/admin/orders':'/planning'}/>
     {params.get('sent')&&<p className="notice" role="status">Заявка отправлена! Мы изучим пожелания. Следите за статусом в «Моих заявках».</p>}
-    <section className="section"><h2>{ORDER_STATUSES[order.status]}</h2><p className="muted small planning-id">№ {order.id} · {new Date(order.created_at).toLocaleString('ru-RU')}</p>
+    <div className="planning-detail-grid"><section className="section planning-request"><h2 className={'planning-status planning-status-'+order.status}>{ORDER_STATUSES[order.status]}</h2><p className="muted small planning-id">№ {order.id} · {new Date(order.created_at).toLocaleString('ru-RU')}</p>
       {admin&&customer&&<p><b>Заказчик:</b> {customer.name} · {customer.email}</p>}
       <dl className="planning-details">
         <dt>Направление</dt><dd>{d.destination}</dd><dt>Отправление</dt><dd>{d.origin}</dd>
         <dt>Даты</dt><dd>{d.startDate?formatRangeShort(d.startDate,d.endDate):'Пока не определены'} · {d.duration} дней</dd>
         <dt>Участники</dt><dd>Взрослых: {d.adults}. Детей: {d.children.length}{d.children.length?` (возраст: ${d.children.join(', ')})`:''}</dd>
-        <dt>Бюджет на всех</dt><dd>{d.budget?`${d.budget} ${d.currency}`:'Уточняется'}</dd>
+        <dt>Бюджет на всех</dt><dd>{d.budget?`${new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(d.budget))} ${d.currency}`:'Уточняется'}</dd>
         <dt>Отдых</dt><dd>{d.preferences.map(p=>HOLIDAYS[p as keyof typeof HOLIDAYS]).join(', ')||'Без предпочтений'}</dd>
         <dt>Пожелания</dt><dd className="preserve-lines">{d.wishes||'Не указаны'}</dd>
       </dl>
-      {!admin&&order.delivered_at&&order.trip_id&&<button className="btn btn-primary" disabled={busy} onClick={()=>act(async()=>{await syncNow();navigate(`/trips/${order.trip_id}`)})}>Открыть готовое путешествие</button>}
+      {!admin&&order.delivered_at&&order.trip_id&&<div className="planning-result"><h3>Ваше путешествие готово</h3><p className="muted">Откройте план, чтобы посмотреть программу и продолжить подготовку к поездке.</p><button className="btn btn-primary" disabled={busy} onClick={()=>act(async()=>{await syncNow();navigate(`/trips/${order.trip_id}`)})}>Открыть готовое путешествие</button></div>}
     </section>
-    {admin&&<>
+    {admin&&<aside className="planning-admin-work">
       <section className="section"><h2>Работа над заказом</h2>
         <label className="field"><span>Статус заявки</span><select aria-label="Статус заявки" value={order.status} disabled={busy||!!order.delivered_at} onChange={e=>act(async()=>{await setOrderStatus(order.id,e.target.value as OrderStatus);await load();setMessage('Статус обновлён')})}>{Object.entries(ORDER_STATUSES).map(([key,label])=><option key={key} value={key} disabled={key==='ready'&&!order.delivered_at}>{label}</option>)}</select></label>
         {order.planner_id&&!mine&&<p className="muted">Путешествие составляет другой администратор. Заявка и внутренние комментарии доступны здесь.</p>}
@@ -100,7 +104,8 @@ export function PlanningOrderView({admin=false}:{admin?:boolean}) {
           <label className="field"><span>Комментарий администратора</span><textarea aria-label="Комментарий администратора" required maxLength={4000} value={body} onChange={e=>setBody(e.target.value)} /></label><button className="btn" disabled={busy||!body.trim()}>Добавить комментарий</button>
         </form>
       </section>
-    </>}
+    </aside>}
+    </div>
     {message&&<p className="notice" role="status">{message}</p>}{error&&<p className="error" role="alert">{error}</p>}
-  </>
+  </div>
 }

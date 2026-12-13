@@ -1,6 +1,7 @@
 /* Isolated fixtures: every Supabase request is intercepted. SQL tests separately
  * verify real RLS and the atomic handoff. No real account or trip is changed. */
-const { chromium }=require('playwright')
+const {chromium,webkit}=require('playwright')
+const engine=process.env.PLANNING_ENGINE||'chromium'
 const assert=require('node:assert/strict')
 const fs=require('node:fs/promises')
 const base=process.env.PLANNING_URL||'http://127.0.0.1:5173'
@@ -16,12 +17,13 @@ let passed=0
 const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}`)}
 ;(async()=>{
  await fs.mkdir(screenshots,{recursive:true})
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox',...(base.startsWith('https:')?['--ignore-certificate-errors']:[])]})
+ const browser=await(engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{executablePath:process.env.WEBKIT_EXECUTABLE_PATH}:{executablePath:'/usr/bin/chromium',args:['--no-sandbox',...(base.startsWith('https:')?['--ignore-certificate-errors']:[])]})
  const contexts=[]
  try{
   async function setup(initialRole=null){
    let role=initialRole
-   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});contexts.push(context)
+   const context=await browser.newContext({viewport:{width:390,height:844},locale:'ru-RU',timezoneId:'Europe/Moscow',serviceWorkers:'block'});contexts.push(context)
+   await context.addInitScript(()=>localStorage.setItem('analytics:consent:v1','denied'))
    if(role)await context.addInitScript(({token,uid})=>{localStorage.setItem('sb-zemjsdirnhhqnlzyltrv-auth-token',JSON.stringify(token));localStorage.setItem('sync:seeded:'+uid,'1')},{token:token(role),uid:ids[role]})
    await context.route('https://zemjsdirnhhqnlzyltrv.supabase.co/**',async route=>{
     const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method();let data=[],status=200
@@ -80,10 +82,16 @@ const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}
    await page.goto(base+'/#/trips');await page.getByRole('heading').first().waitFor()
    return {page,context,errors}
   }
+  async function capture(page,name,width){
+   await page.setViewportSize({width,height:900});await page.locator('h1').click();await page.evaluate(()=>document.fonts.ready)
+   if(process.env.PLANNING_AXE_FILE){await page.addScriptTag({path:process.env.PLANNING_AXE_FILE});const audit=await page.evaluate(()=>axe.run('.planner-page',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}));assert.deepEqual(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),[])}
+   const height=await page.evaluate(()=>document.documentElement.scrollHeight);await page.setViewportSize({width,height});await page.evaluate(()=>Promise.all([...document.images].map(img=>img.decode().catch(()=>{}))));await page.screenshot({path:`${screenshots}/${engine}-${name}-${width}-full.png`,fullPage:true});await page.setViewportSize({width,height:900})
+  }
+  async function responsive(page){for(const width of [320,375,390,430,768,1024,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`overflow ${width}`);assert.equal(await page.locator('.fab').count(),0)}}
   const explorer=await setup();const e=explorer.page
   await check('catalogue is grouped and searchable before choosing a departure airport',async()=>{
    await e.goto(base+'/#/explore');await e.getByRole('heading',{name:'Европа',exact:true}).waitFor();await e.getByRole('heading',{name:'Южная Америка',exact:true}).waitFor()
-   await e.getByLabel('Поиск направления',{exact:true}).fill('Франция');assert.equal(await e.locator('.deal').count(),2)
+   await e.getByLabel('Поиск направления',{exact:true}).fill('Франция');assert.equal(await e.locator('.deal').count(),2);await responsive(e);await capture(e,'explore',390);await capture(e,'explore',1440);assert.equal(await e.getByRole('link',{name:'Заказать план путешествия',exact:true}).count(),1);assert.equal(await e.locator('.destination-photo img').count(),2);assert.equal(new URL(await e.locator('.destination-photo img').first().getAttribute('src'),e.url()).origin,new URL(base).origin)
    await e.getByLabel('Поиск направления',{exact:true}).fill('ПАРИЖ');await e.locator('.deal-city').getByText('Париж',{exact:true}).waitFor();assert.equal(await e.locator('.deal').count(),1)
    await e.getByLabel('Откуда',{exact:true}).selectOption('KUF');assert.ok((await e.locator('.deal-actions a').getAttribute('href')).includes('KUF'))
   })
@@ -115,6 +123,9 @@ const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}
    await c.reload();assert.equal(await c.getByLabel('Город отправления',{exact:true}).inputValue(),'Самара')
    assert.equal(await c.getByLabel('Дополнительные пожелания',{exact:true}).inputValue(),'Без ранних подъёмов')
   })
+  await check('Route 2.0 groups all existing form fields and remains accessible at seven widths',async()=>{
+   assert.equal(await c.locator('.planning-form-block').count(),5);assert.equal(await c.locator('.planning-form [required]').count(),2);await responsive(c);await capture(c,'form',390);await capture(c,'form',1440)
+  })
   for(const width of [320,390,430])await check(`planning form fits ${width}px mobile viewport`,async()=>{
    await c.setViewportSize({width,height:844});assert.ok(await c.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await c.screenshot({path:`${screenshots}/form-${width}.png`,fullPage:true})
   })
@@ -125,18 +136,27 @@ const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}
    await c.getByRole('button',{name:'Отправить заявку',exact:true}).click();await c.getByText(/Заявка отправлена!/).waitFor();assert.equal(server.orders.length,1);assert.equal(server.orders[0].details.budget,'200000.50')
    await c.goto(base+'/#/planning');await c.getByRole('link',{name:/Париж Новая/}).waitFor()
   })
+  await check('Route 2.0 order cards expose dates, party, budget and all existing status filters',async()=>{
+   for(const [index,destination,status]of [[1,'Рим','working'],[2,'Стамбул','clarify'],[3,'Лиссабон','cancelled']])server.orders.push({...server.orders[0],id:'43000000-0000-0000-0000-00000000000'+index,status,details:{...server.orders[0].details,destination}})
+   await c.reload();await c.locator('.planning-order-card').nth(3).waitFor();await responsive(c);await capture(c,'orders',390);await capture(c,'orders',1440);assert.ok((await c.locator('.planning-order-card').first().innerText()).includes('RUB'));assert.ok((await c.locator('.planning-order-card').first().innerText()).includes('взрослых'))
+   for(const status of ['new','working','clarify','cancelled','ready']){await c.getByLabel('Статус',{exact:true}).selectOption(status);if(status==='ready')await c.getByText('Заявок не найдено.',{exact:true}).waitFor();else assert.equal(await c.locator('.planning-order-card').count(),1)}
+   await c.getByLabel('Статус',{exact:true}).selectOption('')
+  })
   const orderId=server.orders[0].id
   const admin=await setup('admin');const a=admin.page
   await check('administrator receives a new-order notification and can search and filter requests',async()=>{
    await a.getByRole('link',{name:'Новая заявка на план путешествия',exact:true}).waitFor()
-   await a.getByRole('link',{name:/Заказы на составление путешествий/}).click();await a.getByLabel('Поиск заявок',{exact:true}).fill('customer@example.test');await a.getByRole('link',{name:/Париж Новая/}).waitFor()
-   await a.getByLabel('Статус',{exact:true}).selectOption('working');await a.getByText('Заявок не найдено.',{exact:true}).waitFor();await a.getByLabel('Статус',{exact:true}).selectOption('new');await a.getByRole('link',{name:/Париж Новая/}).click()
+   await a.getByRole('link',{name:/Заказы на составление путешествий/}).click();await a.locator('.planning-order-card').nth(3).waitFor();await responsive(a);await capture(a,'admin-list',390);await capture(a,'admin-list',1440);await a.getByLabel('Поиск заявок',{exact:true}).fill('customer@example.test');await a.getByRole('link',{name:/Париж Новая/}).waitFor()
+   await a.getByLabel('Статус',{exact:true}).selectOption('working');await a.getByRole('link',{name:/Рим В работе/}).waitFor();await a.getByLabel('Статус',{exact:true}).selectOption('new');await a.getByRole('link',{name:/Париж Новая/}).click()
    await a.getByText('Анна · customer@example.test',{exact:false}).waitFor()
   })
   await check('administrator can change status and add an internal comment hidden from customer',async()=>{
    await a.getByLabel('Статус заявки',{exact:true}).selectOption('clarify');await a.getByText('Статус обновлён',{exact:true}).waitFor()
    await a.getByLabel('Комментарий администратора',{exact:true}).fill('Внутренняя заметка: проверить отель');await a.getByRole('button',{name:'Добавить комментарий',exact:true}).click();await a.getByText('Внутренняя заметка: проверить отель',{exact:true}).waitFor()
    await c.goto(base+'/#/planning/'+orderId);await c.getByRole('heading',{name:'Требуется уточнение',exact:true}).waitFor();assert.equal(await c.getByText(/Внутренняя заметка/).count(),0)
+  })
+  await check('Route 2.0 admin detail preserves wishes, comments and work controls without horizontal overflow',async()=>{
+   await responsive(a);await capture(a,'admin-detail',390);await capture(a,'admin-detail',1440);await a.getByText('Без ранних подъёмов',{exact:true}).waitFor();assert.equal(await a.getByRole('button',{name:'Создать путешествие',exact:true}).isEnabled(),true)
   })
   await check('compose uses the existing trip editor and keeps draft sharing unavailable',async()=>{
    await a.getByRole('button',{name:'Создать путешествие',exact:true}).click();await a.waitForURL('**/#/trips/'+tripId);await a.getByRole('heading',{name:'Париж',exact:true}).waitFor()
@@ -155,7 +175,7 @@ const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}
    await a.getByRole('button',{name:'Передать путешествие заказчику',exact:true}).click();await a.getByText(/Путешествие передано заказчику/).waitFor();assert.equal(server.orders[0].status,'ready');assert.equal(server.members.length,1)
    assert.equal(server.records.filter(r=>r.kind==='trip'&&r.data.planningOrderId===orderId).length,1)
    assert.ok(server.records.some(r=>r.kind==='item'&&r.trip_id===tripId&&r.data.title==='Тестовый отель'))
-   await c.goto(base+'/#/trips');await c.getByRole('link',{name:'Ваше путешествие готово — открыть',exact:true}).waitFor();await c.getByRole('link',{name:'Ваше путешествие готово — открыть',exact:true}).click();await c.getByRole('button',{name:'Открыть готовое путешествие',exact:true}).click();await c.getByRole('heading',{name:'Париж',exact:true}).waitFor()
+   await c.goto(base+'/#/trips');await c.getByRole('link',{name:'Ваше путешествие готово — открыть',exact:true}).waitFor();await c.getByRole('link',{name:'Ваше путешествие готово — открыть',exact:true}).click();await c.getByRole('button',{name:'Открыть готовое путешествие',exact:true}).waitFor();await capture(c,'result',390);await capture(c,'result',1440);await c.getByRole('button',{name:'Открыть готовое путешествие',exact:true}).click();await c.getByRole('heading',{name:'Париж',exact:true}).waitFor()
   })
   await check('customer can edit delivered trip and administrator sees same entity',async()=>{
    await c.goto(base+'/#/trips/'+tripId+'/edit');await c.getByLabel(/Название/).fill('Париж · мой маршрут');await c.getByRole('button',{name:'Сохранить',exact:true}).click();await c.waitForURL('**/#/trips/'+tripId)
@@ -170,7 +190,7 @@ const check=async(label,fn)=>{await fn();console.log(`PASS ${++passed}: ${label}
    await a.goto(base+'/#/admin/orders/'+orderId);await a.getByRole('heading',{name:'Работа над заказом',exact:true}).waitFor();await a.setViewportSize({width,height:844});assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await a.screenshot({path:`${screenshots}/admin-order-${width}.png`,fullPage:true})
   })
   for(const ctx of [customer,admin,stranger])assert.deepEqual(ctx.errors,[])
-  console.log(`RESULT: ${passed} planning browser scenarios passed`)
+  console.log(`RESULT: ${passed} planning browser scenarios passed (${engine})`)
  }catch(error){for(const context of contexts){for(const page of context.pages()){await page.screenshot({path:screenshots+'/failure-'+contexts.indexOf(context)+'.png',fullPage:true}).catch(()=>{});console.error('PAGE',page.url(),(await page.locator('body').innerText().catch(()=>'' )).slice(0,2000))}}throw error}
  finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)})

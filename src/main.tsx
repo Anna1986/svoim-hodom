@@ -13,6 +13,7 @@ import './my-day.css'
 import './bookings.css'
 import './trip-plan.css'
 import './budget-packing.css'
+import './planner.css'
 
 // Ссылки из писем (сброс пароля, подтверждение почты) — до отрисовки приложения
 handleAuthRedirect()

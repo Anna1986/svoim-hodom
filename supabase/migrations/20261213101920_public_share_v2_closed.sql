@@ -135,7 +135,7 @@ begin
  if p_owner is null or p_trip is null then return null; end if;
  if p_action='list' then
   update private.public_share_v2 set terminal_at=n,terminal_reason='expired' where owner_id=p_owner and trip_id=p_trip and terminal_at is null and expires_at<=n;
-  return coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc) from (select * from private.public_share_v2 where owner_id=p_owner and trip_id=p_trip limit 100) x),'[]');
+  return coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc) from (select * from private.public_share_v2 where owner_id=p_owner and trip_id=p_trip order by created_at desc limit 100) x),'[]');
  end if;
  s:=private.public_share_source(p_owner,p_trip); if s is null then return null; end if; h:=encode(sha256(convert_to(s::text,'UTF8')),'hex');
  if p_action='source' then return jsonb_build_object('source',s,'source_hash',h); end if;

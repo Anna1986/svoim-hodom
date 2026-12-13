@@ -11,7 +11,7 @@ import { IconBack } from './icons'
 import { TripPhoto } from './TripPhoto'
 import { TripPeoplePreview } from './TripPeoplePreview'
 
-export function TripOverview({trip,items,access,onMembers,onShare,actions}: {trip:Trip;items:Item[];access:TripAccess;onMembers:()=>void;onShare:()=>void;actions?:React.ReactNode}) {
+export function TripOverview({trip,items,access,onMembers,actions}: {trip:Trip;items:Item[];access:TripAccess;onMembers:()=>void;actions?:React.ReactNode}) {
   const [now,setNow]=useState(Date.now())
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(timer)},[])
   const plan=buildPlan(items)
@@ -19,7 +19,7 @@ export function TripOverview({trip,items,access,onMembers,onShare,actions}: {tri
   const root=`/trips/${trip.id}`
   return <div className="cabinet-overview">
     <div className="cabinet-overview-toolbar"><Link to="/trips" className="link"><IconBack size={18}/>Мои путешествия</Link>
-      <div className="cabinet-overview-actions">{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={onShare}>Поделиться</button>}{actions}</div></div>
+      <div className="cabinet-overview-actions">{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={onMembers}>Пригласить попутчика</button>}{actions}</div></div>
     <header className="cabinet-trip-header">
       <div><h1>{trip.title}</h1>{trip.destination&&<p className="cabinet-trip-destination">{trip.destination}</p>}
         <p className="cabinet-dates"><IconCalendar size={20}/>{formatRangeShort(trip.startDate,trip.endDate)||'Даты пока не указаны'}</p>

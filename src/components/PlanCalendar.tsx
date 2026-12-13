@@ -1,130 +1,41 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import type { Item } from '../db'
-import type { PlanEvent } from '../trip'
-import { CatIcon } from './icons'
-import { formatDay, todayISO } from '../format'
-
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
-
-/**
- * Календарь поездки: дни поездки подсвечены, в днях с событиями — иконки.
- * Нажатие на день показывает его события под календарём (renderDay).
- */
-export function PlanCalendar({ byDay, start, end, items, renderDay }: {
-  byDay: [string, PlanEvent[]][]
-  start: string
-  end: string
-  items: Item[]
-  renderDay: (date: string, events: PlanEvent[]) => React.ReactNode
-}) {
-  const eventsByDate = new Map(byDay)
-
-  // Жильё и аренда авто — на все дни, с заезда до выезда включительно
-  const staysByDate = new Map<string, Item[]>()
-  for (const it of items) {
-    if ((it.category !== 'hotel' && it.category !== 'car') || !it.startDate || !it.endDate) continue
-    for (let d = parse(it.startDate); iso(d) <= it.endDate; d.setDate(d.getDate() + 1)) {
-      const k = iso(d)
-      staysByDate.set(k, [...(staysByDate.get(k) ?? []), it])
-    }
-  }
-  const dates = byDay.map(([d]) => d)
-  const from = [start, dates[0]].filter(Boolean).sort()[0]
-  const to = [end, dates.at(-1)].filter(Boolean).sort().at(-1)
-  const today = todayISO()
-
-  const initial = (eventsByDate.has(today) && today) || dates.find((d) => d >= today) || dates[0] || from || ''
-  const [selected, setSelected] = useState<string>(initial)
-
-  if (!from || !to) return <p className="muted">Укажите даты поездки или добавьте брони с датами — тогда появится календарь.</p>
-
-  // Месяцы от начала до конца
-  const months: Date[] = []
-  const cur = new Date(parse(from).getFullYear(), parse(from).getMonth(), 1)
-  const last = new Date(parse(to).getFullYear(), parse(to).getMonth(), 1)
-  while (cur <= last) { months.push(new Date(cur)); cur.setMonth(cur.getMonth() + 1) }
-
-  const tripStart = start || from
-  const tripEnd = end || to
-
-  return (
-    <div className="cal">
-      {months.map((m) => {
-        const offset = (m.getDay() + 6) % 7
-        const daysInMonth = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate()
-        let title = m.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '')
-        title = title.charAt(0).toUpperCase() + title.slice(1)
-        return (
-          <section key={iso(m)} className="cal-month">
-            <h3 className="cal-title">{title}</h3>
-            <div className="cal-grid">
-              {WEEKDAYS.map((w) => <div key={w} className="cal-wd">{w}</div>)}
-              {(() => {
-                // Ячейки месяца по неделям; показываем только недели, которые касаются поездки
-                const cells: (string | null)[] = [
-                  ...Array.from({ length: offset }, () => null),
-                  ...Array.from({ length: daysInMonth }, (_, i) => iso(new Date(m.getFullYear(), m.getMonth(), i + 1))),
-                ]
-                while (cells.length % 7) cells.push(null)
-                const weeks: (string | null)[][] = []
-                for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
-                return weeks
-                  .filter((w) => w.some((d) => d && d >= from && d <= to))
-                  .flat()
-                  .map((date, idx) => {
-                    if (!date) return <div key={'e' + idx} />
-                    const ev = eventsByDate.get(date) ?? []
-                    const inTrip = date >= tripStart && date <= tripEnd
-                    const cls = [
-                      'cal-day',
-                      inTrip && 'cal-in',
-                      date === tripStart && 'cal-start',
-                      date === tripEnd && 'cal-end',
-                      date === today && 'cal-today',
-                      date === selected && 'cal-sel',
-                      ev.length > 0 && 'cal-has',
-                    ].filter(Boolean).join(' ')
-                    const stays = staysByDate.get(date) ?? []
-                    const cats = [...new Set([...ev.map((e) => e.item.category), ...stays.map((it) => it.category)])].slice(0, 3)
-                    return (
-                      <button key={date} className={cls} onClick={() => setSelected(date)} aria-label={formatDay(date)}>
-                        <span className="cal-num">{Number(date.slice(8))}</span>
-                        <span className="cal-icons">{cats.map((c) => <CatIcon key={c} c={c} size={16} />)}</span>
-                      </button>
-                    )
-                  })
-              })()}
-            </div>
-          </section>
-        )
-      })}
-
-      {selected && (
-        <div className="cal-details">
-          <h3 className="day-title">{formatDay(selected)}{selected === today && <span className="pill pill-current">сегодня</span>}</h3>
-          {(() => {
-            const ev = eventsByDate.get(selected) ?? []
-            // Проживание показываем, если в этот день нет заезда или выезда по этой брони
-            const stays = (staysByDate.get(selected) ?? []).filter((it) => !ev.some((e) => e.item.id === it.id))
-            if (!ev.length && !stays.length) return <p className="muted">В этот день ничего не запланировано.</p>
-            return (
-              <>
-                {stays.map((it) => (
-                  <Link key={it.id} to={`/items/${it.id}`} className="stay-row">
-                    <CatIcon c={it.category} size={28} />
-                    <span><span className="muted">{it.category === 'hotel' ? 'Проживание' : 'Аренда авто'}:</span> {it.title}</span>
-                  </Link>
-                ))}
-                {ev.length > 0 && renderDay(selected, ev)}
-              </>
-            )
-          })()}
-        </div>
-      )}
-    </div>
-  )
+import {useEffect,useState} from 'react'
+import {Link} from 'react-router-dom'
+import type {Item} from '../db'
+import type {PlanEvent} from '../trip'
+import {validDate} from '../day'
+import {todayISO} from '../format'
+import {russianDayDate} from '../dayProgram'
+import {CabinetIcon,type CabinetIconName} from './CabinetIcon'
+const icons:Record<string,CabinetIconName>={flight:'plane',transport:'train',hotel:'bed',car:'car',voucher:'ticket',route:'route',other:'file-text'}
+const iso=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+export function PlanCalendar({byDay,start,end,items,renderDay,selectedDate,onSelect,tripId,todayDate}:{byDay:[string,PlanEvent[]][];start:string;end:string;items:Item[];renderDay:(date:string,events:PlanEvent[])=>React.ReactNode;selectedDate?:string;onSelect?:(date:string)=>void;tripId?:string;todayDate?:string}) {
+ const dates=[start,end,...byDay.map(([date])=>date)].filter(validDate).sort(),from=dates[0],to=dates.at(-1),today=todayDate||todayISO()
+ const [local,setLocal]=useState(()=>from?today>=from&&today<=to!?today:from:'')
+ const selected=selectedDate||local
+ const [month,setMonth]=useState(()=>selected.slice(0,7)||today.slice(0,7))
+ useEffect(()=>{if(validDate(selected))setMonth(selected.slice(0,7))},[selected])
+ if(!from||!to)return <section className="plan-empty"><CabinetIcon name="calendar" size={32}/><h2>Пока нет дат для календаря</h2><p>Укажите период путешествия или добавьте событие с датой.</p></section>
+ const choose=(date:string)=>{setLocal(date);onSelect?.(date)}
+ const [year,num]=month.split('-').map(Number),first=new Date(year,num-1,1,12),offset=(first.getDay()+6)%7,total=new Date(year,num,0).getDate()
+ const move=(delta:number)=>{const date=iso(new Date(year,num-1+delta,1,12));setMonth(date.slice(0,7));choose(date<from?from:date>to?to:date)}
+ const stays=(date:string)=>(items.filter(i=>['hotel','car'].includes(i.category)&&validDate(i.startDate)&&validDate(i.endDate)&&i.startDate<=date&&date<=i.endDate))
+ const eventDays=new Map(byDay),events=eventDays.get(selected)||[],ongoing=stays(selected).filter(i=>!events.some(e=>e.item.id===i.id))
+ return <div className="cal plan-calendar">
+  <section className="cal-month" aria-label="Месячный календарь">
+   <div className="plan-month-nav"><button className="icon-btn" aria-label="Предыдущий месяц" disabled={month<=from.slice(0,7)} onClick={()=>move(-1)}>←</button><h2 className="cal-title" aria-live="polite">{new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(first)}</h2><button className="icon-btn" aria-label="Следующий месяц" disabled={month>=to.slice(0,7)} onClick={()=>move(1)}>→</button></div>
+   <div className="cal-grid">{['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w=><span className="cal-wd" key={w}>{w}</span>)}
+    {Array.from({length:Math.ceil((offset+total)/7)*7},(_,n)=>{
+     const number=n-offset+1;if(number<1||number>total)return <span key={'gap'+n} aria-hidden="true"/>
+     const date=iso(new Date(year,num-1,number,12)),ev=eventDays.get(date)||[],inTrip=date>=(validDate(start)?start:from)&&date<=(validDate(end)?end:to)
+     const cats=[...new Set([...ev.map(e=>e.item.category),...stays(date).map(i=>i.category)])].slice(0,3)
+     return <button key={date} className={['cal-day',inTrip?'cal-in':'',date===selected?'cal-sel':'',date===today?'cal-today':'',ev.length?'cal-has':''].join(' ')} disabled={date<from||date>to} onClick={()=>choose(date)} aria-label={russianDayDate(date)} aria-pressed={date===selected} aria-current={date===today?'date':undefined}><span className="cal-num">{number}</span><span className="cal-icons">{cats.map(c=><CabinetIcon key={c} name={icons[c]||'file-text'} size={13}/>)}</span></button>
+    })}
+   </div>
+   <div className="plan-calendar-legend"><span><i/>Даты путешествия</span><span><i className="is-selected"/>Выбранный день</span></div>
+  </section>
+  <section className="cal-details" aria-label="План выбранного дня"><div className="plan-list-heading"><h2>{russianDayDate(selected)}</h2>{tripId&&<Link className="btn btn-soft" to={`/trips/${tripId}/today?date=${selected}`}><CabinetIcon name="sun" size={18}/>Мой день</Link>}</div>
+   {ongoing.map(it=><Link className="plan-stay" key={it.id} to={`/items/${it.id}`}><CabinetIcon name={it.category==='hotel'?'bed':'car'} size={22}/><span><small>{it.category==='hotel'?'Проживание':'Аренда автомобиля'}</small><strong>{it.title}</strong></span></Link>)}
+   {events.length?renderDay(selected,events):!ongoing.length?<div className="plan-empty"><CabinetIcon name="sun" size={28}/><h3>День для новых впечатлений</h3><p className="muted">На этот день ничего не запланировано.</p></div>:null}
+  </section>
+ </div>
 }

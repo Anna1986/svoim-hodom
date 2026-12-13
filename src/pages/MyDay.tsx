@@ -11,7 +11,7 @@ import { DayDuration, DayParticipants } from '../components/DayEventMeta'
 import { DayDatePicker } from '../components/DayDatePicker'
 import { DayProgramSheet } from '../components/DayProgramSheet'
 import { dayProgramText } from '../dayProgram'
-import { ShareSheet } from '../components/ShareSheet'
+import { MembersSheet } from '../components/MembersSheet'
 import { useMapProvider } from '../geo'
 import { useTripAccess } from '../members'
 import { calendarDate, countdown, dayPosition, directionsUrl, eventPlace, eventSpan, eventState, eventsForDay, highlightEvent, initialDay, overlappingEvents, tripDays, validTimeZone } from '../day'
@@ -186,9 +186,9 @@ export default function MyDay() {
     </section>
     {untimed.length > 0 && <section aria-label="События без времени"><h2 className="day-section-title">Без времени</h2><ul className="events day-events">{untimed.map(renderEvent)}</ul></section>}
     {plan.undated.length > 0 && <details className="day-undated"><summary>Без даты · {plan.undated.length}</summary><p className="muted small">Эти записи пока не привязаны к дню.</p><ul>{plan.undated.map((item) => <li key={item.id}><Link className="link" to={`/items/${item.id}`}>{item.title}</Link></li>)}</ul></details>}
-    {!access.shared&&!trip.planningDraft&&<details className="day-access-tools"><summary>Доступ к путешествию</summary><p className="muted small">Отдельная ссылка откроет всю поездку. Это не отправка программы выбранного дня.</p><button className="btn" onClick={()=>setSharing(true)}>Предоставить доступ к путешествию</button></details>}
+    {!access.shared&&!trip.planningDraft&&<details className="day-access-tools"><summary>Доступ к путешествию</summary><p className="muted small">Пригласите попутчика с авторизацией. Публичные ссылки временно недоступны.</p><button className="btn" onClick={()=>setSharing(true)}>Пригласить попутчика</button></details>}
     {programOpen&&<DayProgramSheet text={dayProgramText(selected,events)} onClose={closeProgram}/>}
-    {sharing&&<ShareSheet tripId={trip.id} title={trip.title} onClose={()=>setSharing(false)}/>}
+    {sharing&&<MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={()=>setSharing(false)}/>}
     {fileOwner && <FileSheet ownerId={fileOwner} title={items.find((item) => item.id === fileOwner)?.title || 'Билеты и файлы'} onClose={closeFiles} />}
   </div>
 }

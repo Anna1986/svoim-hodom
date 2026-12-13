@@ -139,7 +139,7 @@ async function snapshot(page) {
    if(process.env.DAY_AXE_FILE){await p.addScriptTag({path:process.env.DAY_AXE_FILE});const audit=await p.evaluate(()=>axe.run('.day-program-sheet',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}));assert.deepEqual(audit.violations.map(v=>v.id),[])}
    await program.getByRole('button',{name:'Скопировать текст',exact:true}).click();assert.equal(await p.evaluate(()=>window.__copiedDay),text);await program.getByRole('button',{name:'Отправить текст',exact:true}).click();assert.deepEqual(await p.evaluate(()=>Object.keys(window.__sharedDay)),['text']);assert.equal(await p.evaluate(()=>window.__sharedDay.text),text);assert.equal(main.calls.filter(path=>path.endsWith('/shares')).length,sharesBefore)
    await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture blocked')}});await program.getByRole('button',{name:'Скопировать текст',exact:true}).click();await program.getByRole('status').getByText(/Текст выделен/).waitFor();await p.keyboard.press('Escape');await program.waitFor({state:'detached'});assert.equal(await p.getByRole('button',{name:'Поделиться программой дня',exact:true}).evaluate(e=>e===document.activeElement),true)
-   await p.locator('.day-access-tools summary').click();await p.getByRole('button',{name:'Предоставить доступ к путешествию',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Поделиться поездкой'});await dialog.waitFor();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();await p.locator('.day-access-tools summary').click()
+   await p.locator('.day-access-tools summary').click();await p.getByRole('button',{name:'Пригласить попутчика',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Участники поездки'});await dialog.waitFor();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();await p.locator('.day-access-tools summary').click()
    assert.equal(await p.locator('.day-calendar-picker summary').innerText(),'02.12.2026');await p.locator('.day-calendar-picker summary').click();const calendar=p.getByRole('group',{name:'Календарь дней путешествия'});await calendar.getByRole('button',{name:'Суббота, 5 декабря',exact:true}).click();await p.locator('.day-calendar-picker summary').filter({hasText:'05.12.2026'}).waitFor();await p.getByRole('button',{name:'К сегодняшнему дню',exact:true}).click()
 
    assert.equal(await p.getByRole('link',{name:'Добавить событие',exact:true}).getAttribute('href'),'#/trips/day-v2/add')
@@ -282,7 +282,7 @@ async function snapshot(page) {
    await p.goto(base + '/#/trips/day-v2/budget'); await p.getByRole('heading', { name: 'Бюджет', exact: true }).waitFor()
    await p.goto(base + '/#/trips/day-v2'); await p.getByRole('button', { name: 'Попутчики', exact: true }).click()
    await p.getByRole('dialog').waitFor(); await p.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
-   await p.getByRole('button', { name: 'Поделиться', exact: true }).click(); await p.getByRole('dialog').waitFor()
+   await p.getByRole('button', { name: 'Пригласить попутчика', exact: true }).click(); await p.getByRole('dialog').waitFor()
    await p.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
   })
   await check('same-time events remain distinct; add, edit and confirmed delete use existing flows',async()=>{

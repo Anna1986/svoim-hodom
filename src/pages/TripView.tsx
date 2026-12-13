@@ -11,17 +11,18 @@ import { CATEGORIES, CATEGORY_ORDER, db, trashTrip, eventTypeOf, type Category, 
 import { formatDay, formatRangeShort, formatShort, plural, todayISO } from '../format'
 import { buildPlan, fittedDates, fitTripToTickets, tripCountdown, tripPhase } from '../trip'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ShareSheet } from '../components/ShareSheet'
 import { MembersSheet } from '../components/MembersSheet'
 import { leaveTrip, useTripAccess } from '../members'
 import { useSyncState } from '../sync'
-import { Empty, Linkify } from '../components/ui'
+import { Linkify } from '../components/ui'
 import { coverFor } from '../covers'
 import { CatIcon, IconBack, IconCalendar, IconChevron, IconClock, IconList, IconPin, IconTicket } from '../components/icons'
 import { PackingList } from '../components/PackingList'
-import { PlanCalendar } from '../components/PlanCalendar'
+import { TripPlanWorkspace } from '../components/TripPlanWorkspace'
 import { prettyStation } from '../stations'
 import type { PlanEvent } from '../trip'
+
+const TripMap=lazy(()=>import('../components/TripMap'))
 
 const categoryIcons:Record<Category,CabinetIconName>={flight:'plane',transport:'train',hotel:'bed',car:'car',voucher:'ticket',visa:'file-text',insurance:'shield',route:'route',other:'file-text'}
 
@@ -36,7 +37,6 @@ const bookingEmptyCopy:Record<Exclude<Category,'route'>,{title:string;body:strin
  other:{title:'Других бронирований пока нет',body:'Добавьте нужную запись вручную или прикрепите подтверждение.'},
 }
 
-const TripMap = lazy(() => import('../components/TripMap'))
 
 function placeLine(item: Item): string {
   const pretty = (p: string) => (item.category === 'transport' && p ? prettyStation(p) : p)
@@ -81,6 +81,7 @@ export default function TripView() {
   const view = params.get('view') === 'calendar' ? 'calendar' : params.get('view') === 'map' ? 'map' : 'list'
   const folder = params.get('folder') as Category | null
   const overview = !requestedTab && !folder
+  const planPage=tab==='plan'
   const selectedCategory=useRef<HTMLAnchorElement>(null)
   const bookingFolder=tab==='folders'&&!!folder&&folder!=='route'&&!!CATEGORIES[folder]
 
@@ -94,7 +95,6 @@ export default function TripView() {
     }
     return counts
   }, [id])
-  const [sharing, setSharing] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [leaveErr, setLeaveErr] = useState('')
@@ -147,13 +147,13 @@ export default function TripView() {
                 {e.time || '—'}
                 {e.timeEnd && <small>{e.timeEnd}</small>}
               </span>
-              <CatIcon c={e.item.category} size={40} className="event-img" />
+              <CabinetIcon name={categoryIcons[e.item.category]} size={24} />
               <span className="event-body">
-                {e.label && <span className="event-label">{e.label}</span>}
+                {e.label && <span className="event-label">{eventTypeOf(e.item)?.label||e.label}</span>}
                 <span className="event-title">{e.item.title}</span>
                 {placeLine(e.item) && <span className="row-sub">{placeLine(e.item)}</span>}
               </span>
-              {fileCounts![e.item.id] > 0 && <span className="row-files">📎</span>}
+              {fileCounts![e.item.id] > 0 && <span className="row-files" aria-label="Есть вложения"><CabinetIcon name="file-text" size={18}/></span>}
             </Link>
           </li>
         ))}
@@ -164,23 +164,21 @@ export default function TripView() {
   const addLink = folder ? `/trips/${trip.id}/items/new?category=${folder}` : `/trips/${trip.id}/add`
 
   return (
-    <div className={overview?'route-cabinet cabinet-trip':bookingFolder?'booking-page':undefined}>
-      {!overview&&!bookingFolder&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
+    <div className={overview?'route-cabinet cabinet-trip':bookingFolder?'booking-page':planPage?'trip-plan-page':undefined}>
+      {!overview&&!bookingFolder&&!planPage&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
         <Link to="/trips" className="hero-back"><IconBack size={18} /> Поездки</Link>
         <span className="hero-actions" style={{ flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: 8 }}>
           {!trip.planningDraft && <button className="hero-back share-btn" onClick={() => setMembersOpen(true)}>👥 Участники</button>}
-          {!access.shared && !trip.planningDraft && <button className="hero-back share-btn" onClick={() => setSharing(true)}>⤴︎ Поделиться</button>}
         </span>
       </div>}
       {trip.planningOrderId && <Link className="banner" to={`${access.shared?'/planning':'/admin/orders'}/${trip.planningOrderId}`}>{trip.planningDraft?'Черновик заказа · вернуться к заявке и передаче':'Путешествие по заявке · открыть заявку'}</Link>}
       {membersOpen && <MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={() => setMembersOpen(false)} />}
-      {sharing && <ShareSheet tripId={trip.id} title={trip.title} onClose={() => setSharing(false)} />}
-      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} onShare={()=>setSharing(true)} actions={<TripActions tripId={trip.id} access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:bookingFolder?<>
+      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} actions={<TripActions tripId={trip.id} access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:bookingFolder?<>
         <PageHeader title={CATEGORIES[folder!].label} back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`}>{access.canEdit&&<Link className="btn btn-primary booking-add-top" to={addLink}>Добавить {CATEGORIES[folder!].add}</Link>}</PageHeader>
         <p className="booking-trip-dates">{formatRangeShort(trip.startDate,trip.endDate)}</p>
         <nav className="booking-category-nav" aria-label="Категории билетов и бронирований">{CATEGORY_ORDER.filter(c=>c!=='route').map(c=><Link key={c} ref={folder===c?selectedCategory:undefined} to={`/trips/${trip.id}?folder=${c}`} aria-current={folder===c?'page':undefined}><CabinetIcon name={bookingIcons[c]} size={18}/>{CATEGORIES[c].label}<span>{items.filter(i=>i.category===c).length}</span></Link>)}</nav>
-        <details className="booking-trip-tools"><summary>Действия с путешествием</summary><div className="booking-trip-actions">{!trip.planningDraft&&<button className="btn" onClick={()=>setMembersOpen(true)}>Попутчики</button>}{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={()=>setSharing(true)}>Предоставить доступ к путешествию</button>}{access.canEdit&&<Link className="btn" to={`/trips/${trip.id}/edit`}>Изменить путешествие</Link>}{access.shared?<button className="btn" onClick={leave}>{leaving?'Точно выйти из поездки?':'Выйти из поездки'}</button>:<button className="btn btn-danger" onClick={remove}>В корзину — путешествие</button>}</div></details>
-      </>:<>
+        <details className="booking-trip-tools"><summary>Действия с путешествием</summary><div className="booking-trip-actions">{!trip.planningDraft&&<button className="btn" onClick={()=>setMembersOpen(true)}>Попутчики</button>}{access.canEdit&&<Link className="btn" to={`/trips/${trip.id}/edit`}>Изменить путешествие</Link>}{access.shared?<button className="btn" onClick={leave}>{leaving?'Точно выйти из поездки?':'Выйти из поездки'}</button>:<button className="btn btn-danger" onClick={remove}>В корзину — путешествие</button>}</div></details>
+      </>:planPage?null:<>
       <header className="hero">
         <img className="cover-img" src={coverFor(trip).src} alt="" style={{ objectPosition: coverFor(trip).position }} />
         <div className="cover-fade" />
@@ -205,11 +203,11 @@ export default function TripView() {
         <Link to="/settings" className="banner">☁️ Сохраните поездку в аккаунте — чтобы не потерять её и открыть на другом устройстве →</Link>
       )}
 
-      {!overview&&!bookingFolder&&<div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
+      {!overview&&!bookingFolder&&!planPage&&<div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
         <button role="tab" aria-selected={tab === 'folders'} className={`tab ${tab === 'folders' ? 'tab-active' : ''}`} onClick={() => setParams({}, { replace: true })}>
           {overview?<IconSuitcase size={20}/>:<IconTicket size={20}/>} Брони и билеты
         </button>
-        <button role="tab" aria-selected={tab === 'plan'} className={`tab ${tab === 'plan' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'plan', ...(view !== 'list' ? { view } : {}) }, { replace: true })}>
+        <button role="tab" aria-selected={false} className="tab" onClick={() => setParams({ tab: 'plan', ...(view !== 'list' ? { view } : {}) }, { replace: true })}>
           <IconCalendar size={20} /> План
         </button>
         <button role="tab" aria-selected={tab === 'packing'} className={`tab ${tab === 'packing' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'packing' }, { replace: true })}>
@@ -219,48 +217,10 @@ export default function TripView() {
 
       {tab === 'packing' && <PackingList key={trip.id} trip={trip} canEdit={access.canEdit} />}
 
-      {tab === 'plan' && (
-        items.length === 0 ? (
-          <Empty icon="🗺️">
-            <p>Добавьте билеты, жильё и экскурсии — план по дням соберётся сам.</p>
-            {access.canEdit && <Link to={`/trips/${trip.id}/add`} className="btn btn-primary">Добавить бронь</Link>}
-          </Empty>
-        ) : (
-          <div className="plan">
-            <div className="view-toggle">
-              <button className={view === 'list' ? 'active' : ''} onClick={() => setParams({ tab: 'plan' }, { replace: true })}><IconList /> По дням</button>
-              <button className={view === 'calendar' ? 'active' : ''} onClick={() => setParams({ tab: 'plan', view: 'calendar' }, { replace: true })}><IconCalendar size={18} /> Календарь</button>
-              <button className={view === 'map' ? 'active' : ''} onClick={() => setParams({ tab: 'plan', view: 'map' }, { replace: true })}><IconPin /> Карта</button>
-            </div>
-            {view === 'map' ? (
-              <Suspense fallback={<p className="muted">Загружаем карту…</p>}>
-                <TripMap trip={trip} items={items} />
-              </Suspense>
-            ) : view === 'calendar' ? (
-              <PlanCalendar byDay={byDay} start={trip.startDate} end={trip.endDate} items={items} renderDay={(_, events) => renderEvents(events)} />
-            ) : (
-              byDay.map(([date, events]) => (
-                <section key={date} className={`day ${date < today ? 'day-past' : ''} ${date === today ? 'day-today' : ''}`}>
-                  <h3 className="day-title">
-                    {formatDay(date)}
-                    {date === today && <span className="pill pill-current">сегодня</span>}
-                  </h3>
-                  {renderEvents(events)}
-                </section>
-              ))
-            )}
-            {view !== 'map' && undated.length > 0 && (
-              <section className="day">
-                <h3 className="day-title">Без даты</h3>
-                <div className="rows">{undated.map((it) => <ItemRow key={it.id} item={it} fileCount={fileCounts[it.id] ?? 0} />)}</div>
-              </section>
-            )}
-            {view !== 'map' && items.some((i) => !CATEGORIES[i.category].inPlan) && (
-              <p className="muted small">Визы и страховки — во вкладке «Брони и билеты».</p>
-            )}
-          </div>
-        )
-      )}
+      {tab==='plan'&&<>
+        <TripPlanWorkspace key={trip.id} trip={trip} items={items} byDay={byDay} view={view} onView={next=>setParams({tab:'plan',...(next==='list'?{}:{view:next})},{replace:true})} canEdit={access.canEdit} renderDay={(_,events)=>renderEvents(events)}/>
+        {view!=='map'&&undated.length>0&&<section className="plan-undated"><h2>Без даты</h2>{undated.map(it=><ItemRow key={it.id} item={it} fileCount={fileCounts[it.id]??0}/>)}</section>}
+      </>}
 
       {overview&&<h2 className="cabinet-categories-heading">Билеты и бронирования</h2>}
       {tab === 'folders' && !folder && (
@@ -295,7 +255,7 @@ export default function TripView() {
               </div>
               {params.get('rview') === 'map' ? (
                 <Suspense fallback={<p className="muted">Загружаем карту…</p>}>
-                  <TripMap trip={trip} items={items} />
+                  <div className="plan-workspace"><TripMap trip={trip} items={items} canEdit={access.canEdit}/></div>
                 </Suspense>
               ) : (
                 <>
@@ -357,7 +317,7 @@ export default function TripView() {
         </section>
       )}
 
-      {!overview&&!bookingFolder&&<div className="form-actions page-actions">
+      {!overview&&!bookingFolder&&!planPage&&<div className="form-actions page-actions">
         {access.canEdit && <Link to={`/trips/${trip.id}/edit`} className="btn">Изменить</Link>}
         {access.shared
           ? <button className="btn btn-danger" onClick={leave}>{leaving ? 'Точно выйти из поездки?' : 'Выйти из поездки'}</button>

@@ -7,7 +7,9 @@ import {promisify} from 'node:util'
 import {createPublicHandler} from '../supabase/functions/_shared/public-handler.ts'
 import {b64} from '../supabase/functions/_shared/public-crypto.ts'
 const exec=promisify(execFile)
-const sql=async q=>(await exec('docker',['exec','public-v2-qa','psql','-h','127.0.0.1','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-c',q])).stdout.trim()
+const db=process.env.PUBLIC_SHARE_QA_DATABASE||'postgres'
+assert.ok(['postgres','sql_regression'].includes(db),'local DB only')
+const sql=async q=>(await exec('docker',['exec','public-v2-qa','psql','-h','127.0.0.1','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d',db,'-c',q])).stdout.trim()
 const quote=v=>v==null?'null':"'"+String(v).replaceAll("'","''")+"'"
 const uid='71000000-0000-0000-0000-000000000001',stranger='71000000-0000-0000-0000-000000000002',trip='integration-synthetic'
 const settings={PUBLIC_SHARING_ENABLED:'true',PUBLIC_SHARE_HMAC_ACTIVE_KID:'qa',PUBLIC_SHARE_HMAC_KEYS:JSON.stringify({qa:b64(new Uint8Array(32).fill(81))})}
@@ -26,8 +28,7 @@ const call=async(body,jwt='owner-fixture')=>{
 await sql(`insert into public.records(user_id,id,kind,trip_id,data) values (${quote(uid)},${quote(trip)},'trip',${quote(trip)},'{"startDate":"2030-06-01","title":"PRIVATE_TRIP"}'),(${quote(uid)},'integration-item','item',${quote(trip)},'{"tripId":"${trip}","category":"flight","startDate":"2030-06-01","startTime":"10:00","bookingRef":"PRIVATE_PNR","title":"PRIVATE_TITLE"}');`)
 try {
  await test('default readiness denies even valid HMAC configuration',async()=>{const r=await call({action:'preview',tripId:trip});assert.equal(r.status,410)})
- // QA-only seam; do not confuse this with the missing records triggers.
- await sql("create or replace function private.public_share_ready() returns boolean language sql stable set search_path='' as $$select true$$")
+ await sql("set role service_role;select public.public_share_emergency_v2('prepare_enable');select public.public_share_emergency_v2('enable');")
  await test('real DB preview/confirm/fetch equal; no private fields, repeat and concurrent confirm idempotent',async()=>{
   const p=await call({action:'preview',tripId:trip});assert.equal(p.status,200)
   const issued=await Promise.all([call({action:'confirm',tripId:trip,receipt:p.body.receipt}),call({action:'confirm',tripId:trip,receipt:p.body.receipt})]);assert.equal(issued[0].status,200);assert.equal(issued[0].body.token,issued[1].body.token)
@@ -61,10 +62,25 @@ try {
   await sql(`update public.records set data=data-'trashedAt' where id=${quote(trip)} and user_id=${quote(uid)}`)
   assert.equal((await call({action:'fetch',token:l.body.token})).status,410)
  })
- await test('readiness closes issuance again after QA seam removal',async()=>{await sql("create or replace function private.public_share_ready() returns boolean language sql stable set search_path='' as $$select false$$");assert.equal((await call({action:'preview',tripId:trip})).status,410)})
- test.todo('A→B→A without public fetch: requires separately approved records triggers, not implemented')
- test.todo('parallel direct-record writes vs issuance/revocation: requires approved statement lock triggers')
+ await test('operational emergency disable closes issuance',async()=>{await sql("set role service_role;select public.public_share_emergency_v2('disable')");assert.equal((await call({action:'preview',tripId:trip})).status,410)})
+ await test('A→B→A without fetch, including one transaction, permanently burns link and preview',async()=>{
+  await sql("set role service_role;select public.public_share_emergency_v2('prepare_enable');select public.public_share_emergency_v2('enable')")
+  for(const sameTransaction of [false,true]){
+   const p=await call({action:'preview',tripId:trip}),l=await call({action:'confirm',tripId:trip,receipt:p.body.receipt})
+   assert.equal(l.status,200)
+   const a=`update public.records set data=jsonb_set(data,'{startTime}','"15:00"') where id='integration-item' and user_id=${quote(uid)}`
+   const b=`update public.records set data=jsonb_set(data,'{startTime}','"11:00"') where id='integration-item' and user_id=${quote(uid)}`
+   if(sameTransaction)await sql('begin;'+a+';'+b+';commit');else{await sql(a);await sql(b)}
+   assert.equal((await call({action:'fetch',token:l.body.token})).status,410)
+   assert.equal((await call({action:'confirm',tripId:trip,receipt:p.body.receipt})).status,410)
+  }
+ })
+ await test('parallel direct record edit and confirm linearize; no stale program escapes',async()=>{
+  const p=await call({action:'preview',tripId:trip})
+  const [issued]=await Promise.all([call({action:'confirm',tripId:trip,receipt:p.body.receipt}),sql(`update public.records set data=jsonb_set(data,'{startTime}','"16:00"') where id='integration-item' and user_id=${quote(uid)}`)])
+  if(issued.status===200)assert.equal((await call({action:'fetch',token:issued.body.token})).status,410);else assert.equal(issued.status,410)
+ })
 } finally {
- await sql("create or replace function private.public_share_ready() returns boolean language sql stable set search_path='' as $$select false$$")
+ await sql("set role service_role;select public.public_share_emergency_v2('disable')")
  // Disposable container retains immutable link tombstones for inspection; no production cleanup.
 }

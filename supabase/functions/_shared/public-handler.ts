@@ -1,4 +1,4 @@
-import { canonical, project, type PublicTripDTO } from './public-program.ts'
+import { canonical, parsePublicDTO, type PublicTripDTO } from './public-program.ts'
 import { configuration, digest, nonce, sign, verify, type Keys } from './public-crypto.ts'
 type Row = Record<string, any>
 export interface Backend {
@@ -7,7 +7,7 @@ export interface Backend {
   rate(bucket: string, limit: number): Promise<boolean>
 }
 const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Type': 'application/json' }
-const fields = (r: Row) => [r.id,r.owner_id,r.trip_id,r.nonce,r.kid,r.dto_digest,r.source_hash,r.created_at,r.expires_at]
+const fields = (r: Row) => [r.id,r.owner_id,r.trip_id,r.nonce,r.kid,r.dto_digest,r.source_hash,r.created_at,r.expires_at,r.revision,r.generation]
 export function createPublicHandler(get: (name: string) => string | undefined, backend: () => Backend) {
   return async (req: Request): Promise<Response> => {
     const response = (body: unknown, status=200) => new Response(JSON.stringify(body),{status,headers})
@@ -22,6 +22,7 @@ export function createPublicHandler(get: (name: string) => string | undefined, b
       let bytes=new Uint8Array(0)
       for(;;) { const {value,done}=await reader.read();if(done)break; if(bytes.length+value.length>4096){await reader.cancel();return response({error:'unavailable'},413)} const merged=new Uint8Array(bytes.length+value.length);merged.set(bytes);merged.set(value,bytes.length);bytes=merged }
       const body=JSON.parse(new TextDecoder().decode(bytes)); if(!body || typeof body!=='object' || Array.isArray(body))return denied()
+      if(!['fetch','preview','confirm','list','revoke'].includes(body.action))return denied()
       const api=backend()
       // Global durable budget: no trust in spoofable forwarded headers; no token/IP logs.
       if(!await api.rate('public-v2-global',300)) return response({error:'unavailable'},429)
@@ -31,7 +32,7 @@ export function createPublicHandler(get: (name: string) => string | undefined, b
         const result=await api.rpc('lookup',{p_nonce:parts[2],p_kid:parts[1]}); if(!result)return denied()
         const r=result.link
         if(!await verify(keys,parts[1],parts[3],'public-share-v2',fields(r)))return denied()
-        const dto=project(result.source.trip,result.source.items)
+        const dto=parsePublicDTO(result.source)
         if(await digest(canonical(dto))!==r.dto_digest)return denied()
         return response(dto)
       }
@@ -53,8 +54,8 @@ export function createPublicHandler(get: (name: string) => string | undefined, b
       }
       if(body.action==='preview') {
         const snapshot=await api.rpc('source',common);if(!snapshot)return denied()
-        const dto=project(snapshot.source.trip,snapshot.source.items)
-        const r=await api.rpc('preview',{...common,p_nonce:nonce(),p_kid:keys.active,p_digest:await digest(canonical(dto)),p_source_hash:snapshot.source_hash});if(!r)return denied()
+        const dto=parsePublicDTO(snapshot.dto)
+        const r=await api.rpc('preview',{...common,p_nonce:nonce(),p_kid:keys.active,p_digest:await digest(canonical(dto)),p_source_hash:snapshot.source_hash,p_revision:snapshot.revision,p_generation:snapshot.generation});if(!r)return denied()
         const receipt=['v2p',r.kid,r.nonce,await sign(keys,r.kid,'public-preview-v2',fields(r))].join('.')
         return response({dto,receipt,expiresAt:r.expires_at})
       }

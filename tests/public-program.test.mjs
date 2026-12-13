@@ -49,5 +49,5 @@ test('request size, rate budget, legacy and raw errors cannot expose secrets',as
  assert.equal((await h(new Request('https://qa.invalid/share',{method:'POST',body:'x'.repeat(4097)}))).status,413)
  assert.equal((await h(new Request('https://qa.invalid/share',{method:'POST',body:JSON.stringify({action:'preview',tripId:'PRIVATE'})}))).status,401)
  for(const token of ['synthetic-legacy-0123456789','v999.anything','v2.bad']){const r=await h(new Request('https://qa.invalid/share',{method:'POST',body:JSON.stringify({action:'fetch',token})}));assert.equal(r.status,410);assert.doesNotMatch(await r.text(),/PRIVATE|stack|Error/)}
- const limited=createPublicHandler(get,()=>({...api,rate:async()=>false}));assert.equal((await limited(new Request('https://qa.invalid/share',{method:'POST',body:'{}'}))).status,429)
+ const limited=createPublicHandler(get,()=>({...api,rate:async()=>false}));assert.equal((await limited(new Request('https://qa.invalid/share',{method:'POST',body:JSON.stringify({action:'preview',tripId:'fixture'})}))).status,429)
 })

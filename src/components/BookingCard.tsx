@@ -19,7 +19,7 @@ export function BookingSummary({item}: {item:Item}) {
   const trip=useLiveQuery(()=>db.trips.get(item.tripId),[item.tripId])
   const span=trip&&transit?eventSpan({key:item.id,date:item.startDate,time:item.startTime,timeEnd:item.endTime,label:'',item},trip):null
   const duration=span?bookingDuration(span.start,span.end):'',nights=bookingNights(item)
-  return <div className="booking-summary">
+  return <div className={'booking-summary'+(stay?' booking-summary-stay':'')}>
     {(transit||stay)?<div className="booking-journey">
       <div><span className="booking-caption">{stay?'Заезд':'Отправление'}</span><strong className="booking-time">{item.startTime||'—'}</strong><span className="booking-date">{item.startDate?russianDayDate(item.startDate):'Дата не указана'}</span>{!stay&&item.place&&<p>{place(item,item.place)}</p>}</div>
       <div className="booking-between"><CabinetIcon name={bookingIcons[item.category]} size={24}/>{duration&&<span>{duration}</span>}{nights!==null&&<span>{nights} {nights%10===1&&nights%100!==11?'ночь':nights%10>=2&&nights%10<=4&&(nights%100<12||nights%100>14)?'ночи':'ночей'}</span>}</div>

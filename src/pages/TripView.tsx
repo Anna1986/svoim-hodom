@@ -25,6 +25,17 @@ import type { PlanEvent } from '../trip'
 
 const categoryIcons:Record<Category,CabinetIconName>={flight:'plane',transport:'train',hotel:'bed',car:'car',voucher:'ticket',visa:'file-text',insurance:'shield',route:'route',other:'file-text'}
 
+const bookingEmptyCopy:Record<Exclude<Category,'route'>,{title:string;body:string}>={
+ flight:{title:'Авиабилетов пока нет',body:'Загрузите авиабилет в PDF или фото либо добавьте рейс вручную.'},
+ transport:{title:'Билетов на поезд или автобус пока нет',body:'Добавьте билет с датами и пунктами отправления и прибытия.'},
+ hotel:{title:'Бронирований проживания пока нет',body:'Загрузите подтверждение бронирования или заполните данные жилья вручную.'},
+ car:{title:'Бронирований авто пока нет',body:'Добавьте подтверждение аренды и время получения и возврата автомобиля.'},
+ voucher:{title:'Билетов на мероприятия пока нет',body:'Добавьте экскурсию, посещение музея или другое событие.'},
+ visa:{title:'Виз пока нет',body:'Добавьте визовые данные и файл, если они понадобятся в поездке.'},
+ insurance:{title:'Страховок пока нет',body:'Добавьте страховой полис и сроки его действия.'},
+ other:{title:'Других бронирований пока нет',body:'Добавьте нужную запись вручную или прикрепите подтверждение.'},
+}
+
 const TripMap = lazy(() => import('../components/TripMap'))
 
 function placeLine(item: Item): string {
@@ -165,7 +176,7 @@ export default function TripView() {
       {membersOpen && <MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={() => setMembersOpen(false)} />}
       {sharing && <ShareSheet tripId={trip.id} title={trip.title} onClose={() => setSharing(false)} />}
       {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} onShare={()=>setSharing(true)} actions={<TripActions tripId={trip.id} access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:bookingFolder?<>
-        <PageHeader title={CATEGORIES[folder!].label} back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`}/>
+        <PageHeader title={CATEGORIES[folder!].label} back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`}>{access.canEdit&&<Link className="btn btn-primary booking-add-top" to={addLink}>Добавить {CATEGORIES[folder!].add}</Link>}</PageHeader>
         <p className="booking-trip-dates">{formatRangeShort(trip.startDate,trip.endDate)}</p>
         <nav className="booking-category-nav" aria-label="Категории билетов и бронирований">{CATEGORY_ORDER.filter(c=>c!=='route').map(c=><Link key={c} ref={folder===c?selectedCategory:undefined} to={`/trips/${trip.id}?folder=${c}`} aria-current={folder===c?'page':undefined}><CabinetIcon name={bookingIcons[c]} size={18}/>{CATEGORIES[c].label}<span>{items.filter(i=>i.category===c).length}</span></Link>)}</nav>
         <details className="booking-trip-tools"><summary>Действия с путешествием</summary><div className="booking-trip-actions">{!trip.planningDraft&&<button className="btn" onClick={()=>setMembersOpen(true)}>Попутчики</button>}{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={()=>setSharing(true)}>Предоставить доступ к путешествию</button>}{access.canEdit&&<Link className="btn" to={`/trips/${trip.id}/edit`}>Изменить путешествие</Link>}{access.shared?<button className="btn" onClick={leave}>{leaving?'Точно выйти из поездки?':'Выйти из поездки'}</button>:<button className="btn btn-danger" onClick={remove}>В корзину — путешествие</button>}</div></details>
@@ -332,7 +343,7 @@ export default function TripView() {
             return list.length ? (
               <div className="booking-list">{list.map((it) => <BookingCard key={it.id} item={it}/>)}</div>
             ) : (
-              <div className="booking-empty"><CabinetIcon name={bookingIcons[folder]} size={32}/><h3>Здесь появятся ваши бронирования</h3><p className="muted">Пока пусто.</p><p className="muted small">Добавьте PDF, фотографию или заполните запись вручную.</p></div>
+              <div className="booking-empty"><CabinetIcon name={bookingIcons[folder]} size={32}/><h3>{bookingEmptyCopy[folder].title}</h3><p className="muted small">{access.canEdit?bookingEmptyCopy[folder].body:'Записи появятся здесь после добавления организатором.'}</p></div>
             )
           })()}
           {access.canEdit && <Link to={addLink} className="btn btn-soft add-inline">+ Добавить {CATEGORIES[folder].add}</Link>}

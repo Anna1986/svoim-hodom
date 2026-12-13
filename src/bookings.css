@@ -70,3 +70,12 @@
 .booking-page .att-name { white-space: normal; overflow-wrap: anywhere; }
 .booking-page .att-actions { grid-column: 2; flex-wrap: wrap; gap: 8px; }
 @media (min-width:768px) { .booking-page .att { grid-template-columns: 56px minmax(0,1fr) auto; gap: 12px; } .booking-page .att-actions { grid-column: 3; } }
+
+.booking-page .page-header .title-row { gap: 12px; flex-wrap: wrap; }
+.booking-add-top { margin-left: auto; }
+.booking-summary-stay .booking-date { font-size: 14px; font-weight: 500; color: var(--text); margin-top: 8px; }
+@media (min-width:1024px) {
+ .booking-page { max-width: 760px; }
+ .booking-journey { grid-template-columns: minmax(0,1fr) 72px minmax(0,1fr); gap: 24px; }
+ .booking-summary-stay .booking-date { font-size: 16px; font-weight: 600; }
+}

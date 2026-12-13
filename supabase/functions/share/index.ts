@@ -1,19 +1,11 @@
-// P0 containment: public sharing is disabled until the v2 contract is deployed.
-// Deliberately no database, Auth, Storage, environment, request-body or logging access.
-const HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-  "Referrer-Policy": "no-referrer",
-  "X-Robots-Tag": "noindex, nofollow",
-  "Content-Type": "application/json; charset=utf-8",
-};
-
-Deno.serve((req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
-  return new Response(JSON.stringify({
-    error: "not_found",
-    message: "Срок действия ссылки завершён. Попросите владельца путешествия создать новую ссылку",
-  }), { status: 410, headers: HEADERS });
-});
+// Default-deny v2 entrypoint. Production deployment requires separate approval.
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0'
+import { createPublicHandler } from '../_shared/public-handler.ts'
+Deno.serve(createPublicHandler(name => Deno.env.get(name), () => {
+  const client=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}})
+  return {
+    async user(jwt) { const {data,error}=await client.auth.getUser(jwt);return error?null:data.user?.id??null },
+    async rpc(action,values) { const {data,error}=await client.rpc('public_share_v2_rpc',{p_action:action,...values});if(error)throw new Error('unavailable');return data },
+    async rate(bucket,limit) { const {data,error}=await client.rpc('public_share_rate_v2',{p_bucket:bucket,p_limit:limit});return !error && data===true },
+  }
+}))

@@ -1,0 +1,34 @@
+{
+  "components": {
+    "auth": "GoTrue2.199.0",
+    "rest": "PostgREST14.18",
+    "postgres": "17.12",
+    "edge": "official Edge Runtime1.79.2 native binary"
+  },
+  "mocked": false,
+  "checks": [
+    "real Auth registration and sign-in for five synthetic roles",
+    "real owner writes trip and events through RLS",
+    "real anonymous Edge response exactly matches confirmed preview",
+    "API omits all private sentinel fields, values and file URLs",
+    "both legacy modes fail on direct HTTP API with no client UI",
+    "authenticated cannot invoke service RPC or read private table",
+    "authenticated outsider cannot preview another owner trip",
+    "real anonymous invitation preview has only neutral fixed fields",
+    "authorized viewer keeps private ticket access",
+    "viewer cannot edit owner event",
+    "existing editor retains edit rights",
+    "private edit through real API preserves public link",
+    "event-only participant cannot read full trip or another ticket",
+    "A-B-A via direct PostgREST permanently burns confirmed link",
+    "old preview cannot issue again after program invalidation",
+    "real trash/restore keeps old link terminal",
+    "parallel real HTTP confirmation returns the one original link",
+    "revoked real link cannot be reissued",
+    "DB emergency control overrides configured Edge enable",
+    "operational re-enable cannot resurrect previous generation",
+    "real anonymous Data API cannot read private records",
+    "user trip data remains intact after all public lifecycle operations",
+    "known keys, public tokens and auth tokens absent from local service logs"
+  ]
+}

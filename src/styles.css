@@ -890,3 +890,13 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .analytics-consent { margin-bottom: 16px; }
 .analytics-consent p { margin: 0 0 8px; }
 .analytics-consent .btn { text-align: center; white-space: normal; padding-top: 8px; padding-bottom: 8px; }
+
+/* Public DTO only: no private booking cards or covers. */
+.public-program { margin-block: 16px; padding: 16px; border: 1px solid var(--border, #DCE2EC); border-radius: 8px; overflow-wrap: anywhere; }
+.public-program h2 { font-size: 20px; margin: 0 0 12px; }
+.public-program .public-program-day-heading { font-size: 16px; margin: 16px 0 8px; }
+.public-program-events { padding: 0; margin: 0; list-style: none; }
+.public-program-events li { display: grid; grid-template-columns: 24px minmax(88px, 1fr) minmax(0, 1fr); gap: 8px; padding-block: 12px; border-bottom: 1px solid var(--border, #DCE2EC); }
+.public-program-events time { font-weight: 600; }
+.public-program-events li:last-child { border-bottom: 0; }
+.public-program-page { max-width: 720px; margin-inline: auto; }

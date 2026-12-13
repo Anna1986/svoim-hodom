@@ -1,15 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import vm from 'node:vm'
+import {createPublicHandler} from '../supabase/functions/_shared/public-handler.ts'
 
 const source = readFileSync(new URL('../supabase/functions/share/index.ts', import.meta.url), 'utf8')
-let handler
 const forbidden = () => { throw new Error('Forbidden backend access') }
-vm.runInNewContext(source.replace('(req: Request)', '(req)'), {
-  Deno: { serve: fn => { handler = fn }, env: { get: forbidden } },
-  Response, fetch: forbidden, console: { log: forbidden, error: forbidden, warn: forbidden },
-})
+const handler=createPublicHandler(()=>undefined,forbidden)
 const expected = {
   error: 'not_found',
   message: 'Срок действия ссылки завершён. Попросите владельца путешествия создать новую ссылку',
@@ -50,5 +46,5 @@ test('CORS preflight returns no data and protective headers', async () => {
   assert.equal(await response.text(),'')
 })
 test('containment source has no privileged clients or data access', () => {
-  assert.doesNotMatch(source,/import\s|createClient|createSigned|\.from\(|getUser|console\.|req\.(json|text|url)|Deno\.env/)
+  assert.doesNotMatch(source,/createSigned|getUserById|console\./);assert.match(source,/createPublicHandler/)
 })

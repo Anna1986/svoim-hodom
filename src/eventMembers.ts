@@ -6,10 +6,7 @@ import type { Role } from './access'
 
 export type InviteScope = 'event' | 'trip'
 export interface EventPerson { user_id: string; name: string; scope: InviteScope; role: Role }
-export interface EventInviteInfo {
-  item_id: string; trip_id: string | null; title: string; owner_name: string;
-  scope: InviteScope; role: Role; own: boolean; joined: boolean;
-}
+export interface EventInviteInfo { type: 'event'; scope: InviteScope; role: Role }
 export interface GuestEvent { owner_id: string; item: Item }
 export type EventFile = Omit<Attachment, 'blob'> & { url: string }
 
@@ -54,7 +51,8 @@ export async function removeEventMember(ownerId: string, itemId: string, userId:
 export async function eventInviteInfo(token: string): Promise<EventInviteInfo | null> {
   const { data, error } = await supabase.rpc('event_invite_info', { p_token: token })
   if (error) throw fail('Не получилось открыть приглашение. Попробуйте позже.')
-  return data
+  if (!data || data.type !== 'event' || !['event','trip'].includes(data.scope) || !['viewer','editor'].includes(data.role)) return null
+  return { type: 'event', scope: data.scope, role: data.role }
 }
 
 export async function joinEvent(token: string): Promise<{ item_id: string; owner_id: string; trip_id: string | null; scope: InviteScope; own: boolean }> {

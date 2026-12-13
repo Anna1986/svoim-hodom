@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && npm run check:public-server && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "check:public-server": "tsc -p supabase/functions/tsconfig.shared.json"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

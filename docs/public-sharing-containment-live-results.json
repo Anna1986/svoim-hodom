@@ -118,5 +118,25 @@
   {
     "case": "anonymous-records-denied",
     "status": 401
+  },
+  {
+    "case": "anonymous-join_trip",
+    "status": 401,
+    "no_data": true
+  },
+  {
+    "case": "anonymous-join_event",
+    "status": 401,
+    "no_data": true
+  },
+  {
+    "case": "anonymous-invite_info",
+    "status": 200,
+    "no_data": true
+  },
+  {
+    "case": "anonymous-event_invite_info",
+    "status": 200,
+    "no_data": true
   }
 ]

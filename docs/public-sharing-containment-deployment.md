@@ -9,7 +9,7 @@
 - Вызван deploy_edge_function исключительно для `share`, один файл index.ts из Git commit **407583f0eba3f6d0ec2ad3c2097f999268c5d3ab**. verify_jwt=false сохранён как у прежней публичной функции, но сам handler теперь всегда отказывает.
 - Активна версия **4** вместо 3. Source readback побайтово совпал с commit; SHA256 текста `d1e76f9eecdf21ae028187d02231b9ee6fc84cd06cb6147cfedc1767dd29f5d2`.
 - PR №27 объединён после проверки четырёх файлов и успешных проверок. Merge main: **314ec2aab6d5c3e17b4b94dd770fede62d491b61**, 10:00:46 UTC. Функция в main совпадает с развёрнутой.
-- PR №26 остаётся draft/open/unmerged. Исходники клиента/SEO/аналитики не менялись. Существующий workflow main автоматически пересобрал/опубликовал прежний клиент: [успешный run](https://github.com/Anna1986/svoim-hodom/actions/runs/49095810928). Это не публикация редизайна.
+- PR №26 остаётся draft/open/unmerged. Исходники клиента/SEO/аналитики не менялись. Существующий workflow main автоматически пересобрал/опубликовал прежний клиент: [успешный run](https://github.com/Anna1986/svoim-hodom/actions/runs/49095810928). Это не публикация редизайна. После сборки сайт HTTP200, asset `./assets/index-D53Cq0tF.js`, привязка к тому же production Supabase подтверждена.
 
 ## Время и остаточное окно файлов
 
@@ -29,6 +29,7 @@
 - Во всех ответах функции Cache-Control:no-store, Referrer-Policy:no-referrer, X-Robots-Tag:noindex,nofollow.
 - Тело содержит только фиксированные error/message; нет контрольных приватных значений, ownerName, bookingRef, файловых данных или Storage URL. Исходник не содержит ни одного запроса к DB/Auth/Storage и поэтому не выдаёт новые подписи через share.
 - Auth health — 200; запрос user без сессии — 401; anonymous records limit=0 — 401, без чтения строк.
+- Анонимные join_trip/join_event с синтетическим невалидным приглашением — 401; invite_info/event_invite_info с тем же синтетическим токеном — 200/null, без данных. Это не проверка действующего приглашения.
 - До/после сравнили отпечатки определений/грантов join_trip, join_event, invite_info, event_invite_info и всех public/storage RLS-политик: идентичны.
 
 Действующие пользовательские ссылки сознательно не открывались: режим хранения токена не влияет на безусловный handler, но это не live-тест конкретной существующей строки shares. Новые synthetic shares/users/files в production не создавались. Полный вход/совместная поездка/редактирование/разрешённое вложение на production QA-аккаунтах не проверены; health/fingerprints не подменяют такие тесты. SQL/браузерные наборы в production не запускались. Pre-deploy: 47/47 unit, TypeScript/build, оба CI run успешны.

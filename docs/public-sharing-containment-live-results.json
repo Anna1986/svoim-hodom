@@ -1,0 +1,122 @@
+[
+  {
+    "case": "legacy-full",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:19 GMT",
+    "checked_at": "2026-12-13T10:00:19.368676+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "legacy-plan",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:19 GMT",
+    "checked_at": "2026-12-13T10:00:19.517878+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "old-client-with-key",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:19 GMT",
+    "checked_at": "2026-12-13T10:00:19.770257+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "override",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:19 GMT",
+    "checked_at": "2026-12-13T10:00:19.918731+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "future-version",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:20 GMT",
+    "checked_at": "2026-12-13T10:00:20.072622+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "malformed",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:20 GMT",
+    "checked_at": "2026-12-13T10:00:20.219866+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "missing",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:20 GMT",
+    "checked_at": "2026-12-13T10:00:20.376271+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "direct-get",
+    "status": 410,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:20 GMT",
+    "checked_at": "2026-12-13T10:00:20.523472+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "preflight",
+    "status": 204,
+    "headers": {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow"
+    },
+    "date": "Sun, 13 Dec 2026 10:00:20 GMT",
+    "checked_at": "2026-12-13T10:00:20.680664+00:00",
+    "safe_body": true
+  },
+  {
+    "case": "auth-health",
+    "status": 200
+  },
+  {
+    "case": "auth-no-session",
+    "status": 401
+  },
+  {
+    "case": "anonymous-records-denied",
+    "status": 401
+  }
+]

@@ -57,10 +57,11 @@ export default function TripMap({trip,items,day:controlledDay,canEdit=false}:{tr
  const route=placed.map(s=>point(s)!).filter((ll,i,arr)=>i===0||ll.join()!==arr[i-1].join())
  return <div className="trip-map">
   {controlledDay===undefined&&<div className="plan-day-strip" aria-label="Дни маршрута"><button className={day==='all'?'active':''} onClick={()=>setLocalDay('all')}>Весь маршрут</button>{[...new Set(stops.flatMap(s=>s.dates))].sort().map(date=><button key={date} className={day===date?'active':''} onClick={()=>setLocalDay(date)}>{formatShort(date)}</button>)}</div>}
-  <div className="plan-map-layout"><section className="plan-map-surface" aria-label="Карта мест путешествия"><div ref={box} className="map-box"/>
+  <div className="plan-map-layout"><div className="plan-map-column"><section className="plan-map-surface" aria-label="Карта мест путешествия"><div ref={box} className="map-box"/>
    <div className="plan-map-caption"><span>{day==='all'?'Весь маршрут':'Места выбранного дня'} · {visible.length}</span><small>Линии соединяют точки плана</small></div>
   </section>
-  <section className="plan-map-stops" aria-label="Места в порядке посещения"><div className="plan-list-heading"><h2>Места и события</h2><span className="muted small">{visible.length}</span></div>
+  <div className="plan-map-tools"><div className="map-open"><span className="muted small">Открывать маршрут в</span><div className="view-toggle">{(['yandex','google'] as const).map(p=><button key={p} className={provider===p?'active':''} aria-pressed={provider===p} onClick={()=>setMapProvider(p)}>{p==='yandex'?'Яндекс':'Google'}</button>)}</div></div>{day!=='all'&&route.length>1&&<a className="btn btn-soft" href={routeUrl(provider,route)} target="_blank" rel="noopener"><CabinetIcon name="route" size={20}/>Маршрут дня</a>}</div>
+  </div><section className="plan-map-stops" aria-label="Места в порядке посещения"><div className="plan-list-heading"><h2>Места и события</h2><span className="muted small">{visible.length}</span></div>
    {!visible.length?<div className="plan-empty"><CabinetIcon name="sun" size={28}/><h3>День без маршрута</h3><p className="muted">На этот день мест пока нет.</p></div>:<ol className="map-list">{visible.map((s,i)=>{
     const ll=point(s)
     return <li key={s.key} className={selected===s.key?'is-selected':''}><button className="map-item" disabled={!ll} onClick={()=>focus(s)} aria-pressed={selected===s.key} aria-label={`Показать на карте: ${s.item.title}`}><span className="map-num">{i+1}</span><CabinetIcon name={icons[s.category]||'file-text'} size={20}/><span className="row-body"><span className="row-sub">{[role(s),when(s)].filter(Boolean).join(' · ')}</span><strong className="row-title">{s.item.title}</strong><span className="row-sub">{s.query}</span></span></button><div className="plan-map-item-actions"><Link to={`/items/${s.item.id}`}>Подробнее</Link>{ll?<a href={pointUrl(provider,ll)} target="_blank" rel="noopener">В картах ↗</a>:<Link to={`/items/${s.item.id}${canEdit?'/edit':''}`}>{ll===null?'Уточнить адрес':'Нет координат'}</Link>}</div></li>
@@ -68,6 +69,6 @@ export default function TripMap({trip,items,day:controlledDay,canEdit=false}:{tr
   </section></div>
   {(!online||failed||tileError)&&<p className="plan-map-notice" role="status">{!online?'Нет интернета. План и сохранённые координаты доступны; подложка карты может не загрузиться.':failed?'Не получилось найти часть адресов. Список событий доступен.':'Не удалось загрузить часть карты. Список мест и ссылки доступны.'}</p>}
   {!!pending&&online&&!failed&&<p className="muted small" role="status">Ищем места на карте… осталось {pending}</p>}
-  <div className="plan-map-tools"><div className="map-open"><span className="muted small">Открывать маршрут в</span><div className="view-toggle">{(['yandex','google'] as const).map(p=><button key={p} className={provider===p?'active':''} aria-pressed={provider===p} onClick={()=>setMapProvider(p)}>{p==='yandex'?'Яндекс':'Google'}</button>)}</div></div>{day!=='all'&&route.length>1&&<a className="btn btn-soft" href={routeUrl(provider,route)} target="_blank" rel="noopener"><CabinetIcon name="route" size={20}/>Маршрут дня</a>}</div>
+
  </div>
 }

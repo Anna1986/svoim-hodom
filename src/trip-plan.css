@@ -91,3 +91,15 @@
  .plan-calendar .cal-details .plan-list-heading { align-items: flex-start; flex-wrap: wrap; }
  .plan-list-heading h2 { font-size: 16px; }
 }
+
+/* Stage 6 refinements accepted with the map/calendar review. */
+.plan-map-column { min-width: 0; }
+.plan-map-column .plan-map-tools { margin-top: 12px; }
+.plan-calendar .event-time { padding-left: 8px; }
+@media (max-width: 767px) {
+ .plan-calendar .cal-month { padding-block: 12px; }
+ .plan-calendar .plan-month-nav { margin-bottom: 12px; }
+ .plan-calendar .cal-day { min-height: 44px; padding-block: 4px; }
+ .plan-calendar .plan-calendar-legend { margin-top: 12px; }
+ .plan-calendar .cal-details .event { padding-block: 12px; }
+}

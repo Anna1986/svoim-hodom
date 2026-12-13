@@ -81,7 +81,7 @@ export default function TripView() {
   const view = params.get('view') === 'calendar' ? 'calendar' : params.get('view') === 'map' ? 'map' : 'list'
   const folder = params.get('folder') as Category | null
   const overview = !requestedTab && !folder
-  const planPage=tab==='plan'
+  const workspacePage=tab==='plan'||tab==='packing'
   const selectedCategory=useRef<HTMLAnchorElement>(null)
   const bookingFolder=tab==='folders'&&!!folder&&folder!=='route'&&!!CATEGORIES[folder]
 
@@ -164,8 +164,8 @@ export default function TripView() {
   const addLink = folder ? `/trips/${trip.id}/items/new?category=${folder}` : `/trips/${trip.id}/add`
 
   return (
-    <div className={overview?'route-cabinet cabinet-trip':bookingFolder?'booking-page':planPage?'trip-plan-page':undefined}>
-      {!overview&&!bookingFolder&&!planPage&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
+    <div className={overview?'route-cabinet cabinet-trip':bookingFolder?'booking-page':tab==='packing'?'packing-page':workspacePage?'trip-plan-page':undefined}>
+      {!overview&&!bookingFolder&&!workspacePage&&<div className="hero-top" style={{ flexWrap: 'wrap', rowGap: 10 }}>
         <Link to="/trips" className="hero-back"><IconBack size={18} /> Поездки</Link>
         <span className="hero-actions" style={{ flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: 8 }}>
           {!trip.planningDraft && <button className="hero-back share-btn" onClick={() => setMembersOpen(true)}>👥 Участники</button>}
@@ -178,7 +178,7 @@ export default function TripView() {
         <p className="booking-trip-dates">{formatRangeShort(trip.startDate,trip.endDate)}</p>
         <nav className="booking-category-nav" aria-label="Категории билетов и бронирований">{CATEGORY_ORDER.filter(c=>c!=='route').map(c=><Link key={c} ref={folder===c?selectedCategory:undefined} to={`/trips/${trip.id}?folder=${c}`} aria-current={folder===c?'page':undefined}><CabinetIcon name={bookingIcons[c]} size={18}/>{CATEGORIES[c].label}<span>{items.filter(i=>i.category===c).length}</span></Link>)}</nav>
         <details className="booking-trip-tools"><summary>Действия с путешествием</summary><div className="booking-trip-actions">{!trip.planningDraft&&<button className="btn" onClick={()=>setMembersOpen(true)}>Попутчики</button>}{access.canEdit&&<Link className="btn" to={`/trips/${trip.id}/edit`}>Изменить путешествие</Link>}{access.shared?<button className="btn" onClick={leave}>{leaving?'Точно выйти из поездки?':'Выйти из поездки'}</button>:<button className="btn btn-danger" onClick={remove}>В корзину — путешествие</button>}</div></details>
-      </>:planPage?null:<>
+      </>:workspacePage?null:<>
       <header className="hero">
         <img className="cover-img" src={coverFor(trip).src} alt="" style={{ objectPosition: coverFor(trip).position }} />
         <div className="cover-fade" />
@@ -203,14 +203,14 @@ export default function TripView() {
         <Link to="/settings" className="banner">☁️ Сохраните поездку в аккаунте — чтобы не потерять её и открыть на другом устройстве →</Link>
       )}
 
-      {!overview&&!bookingFolder&&!planPage&&<div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
+      {!overview&&!bookingFolder&&!workspacePage&&<div className="tabs trip-tabs" role="tablist" aria-label="Разделы поездки">
         <button role="tab" aria-selected={tab === 'folders'} className={`tab ${tab === 'folders' ? 'tab-active' : ''}`} onClick={() => setParams({}, { replace: true })}>
           {overview?<IconSuitcase size={20}/>:<IconTicket size={20}/>} Брони и билеты
         </button>
         <button role="tab" aria-selected={false} className="tab" onClick={() => setParams({ tab: 'plan', ...(view !== 'list' ? { view } : {}) }, { replace: true })}>
           <IconCalendar size={20} /> План
         </button>
-        <button role="tab" aria-selected={tab === 'packing'} className={`tab ${tab === 'packing' ? 'tab-active' : ''}`} onClick={() => setParams({ tab: 'packing' }, { replace: true })}>
+        <button role="tab" aria-selected={false} className="tab" onClick={() => setParams({ tab: 'packing' }, { replace: true })}>
           <IconList size={20} /> Взять с собой
         </button>
       </div>}
@@ -317,7 +317,7 @@ export default function TripView() {
         </section>
       )}
 
-      {!overview&&!bookingFolder&&!planPage&&<div className="form-actions page-actions">
+      {!overview&&!bookingFolder&&!workspacePage&&<div className="form-actions page-actions">
         {access.canEdit && <Link to={`/trips/${trip.id}/edit`} className="btn">Изменить</Link>}
         {access.shared
           ? <button className="btn btn-danger" onClick={leave}>{leaving ? 'Точно выйти из поездки?' : 'Выйти из поездки'}</button>

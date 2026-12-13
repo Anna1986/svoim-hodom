@@ -7,7 +7,7 @@ import {promisify} from 'node:util'
 import {createPublicHandler} from '../supabase/functions/_shared/public-handler.ts'
 import {b64} from '../supabase/functions/_shared/public-crypto.ts'
 const exec=promisify(execFile)
-const sql=async q=>(await exec('docker',['exec','public-v2-qa','psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-c',q])).stdout.trim()
+const sql=async q=>(await exec('docker',['exec','public-v2-qa','psql','-h','127.0.0.1','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-c',q])).stdout.trim()
 const quote=v=>v==null?'null':"'"+String(v).replaceAll("'","''")+"'"
 const uid='71000000-0000-0000-0000-000000000001',stranger='71000000-0000-0000-0000-000000000002',trip='integration-synthetic'
 const settings={PUBLIC_SHARING_ENABLED:'true',PUBLIC_SHARE_HMAC_ACTIVE_KID:'qa',PUBLIC_SHARE_HMAC_KEYS:JSON.stringify({qa:b64(new Uint8Array(32).fill(81))})}

@@ -60,6 +60,16 @@ let pass=0
    assert.doesNotMatch(data.local+data.session,/2030-06-01|Программа путешествия|Перелёт|PRIVATE_|v2\.qa/)
    assert.equal(data.caches.length,0)
    for(const db of data.dbs)assert.ok(db.name!=='public-program')
+   const stored=await p.evaluate(async()=>{
+    const values=[]
+    for(const entry of await indexedDB.databases()){
+     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(entry.name);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+     for(const name of db.objectStoreNames)values.push(await new Promise((resolve,reject)=>{const r=db.transaction(name).objectStore(name).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)}))
+     db.close()
+    }
+    return JSON.stringify(values)
+   })
+   assert.doesNotMatch(stored,/2030-06-01|Программа путешествия|Перелёт|PRIVATE_|v2\.qa/)
   })
   const screenshots=engine==='webkit'?'/workspace/work/public-share-webkit':'docs/images/public-share-v2'
   await fs.mkdir(screenshots,{recursive:true})

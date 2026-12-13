@@ -1,71 +1,48 @@
 import { supabase } from './supabase'
-import { syncNow } from './sync'
-import type { Item, Trip } from './db'
-
-export interface ShareLink {
-  token: string
-  trip_id: string
-  include_details: boolean
-  created_at: string
+import { syncForHandoff } from './sync'
+import { parsePublicDTO, type PublicTripDTO } from '../supabase/functions/_shared/public-program'
+export type { PublicTripDTO }
+export interface ShareLink { id: string; createdAt: string; expiresAt: string; invalid: boolean; token: string | null }
+export interface Preview { dto: PublicTripDTO; receipt: string; expiresAt: string }
+const unavailable='Публичная ссылка недоступна. Попробуйте позже или создайте новый предпросмотр.'
+export const expired='Срок действия ссылки завершён. Попросите владельца путешествия создать новую ссылку'
+export function shareUrl(token: string): string { return `${location.origin}${location.pathname}#/s/${token}` }
+async function invoke(body: Record<string, unknown>) {
+  // POST only. SDK does not persist the response. Never report raw errors/tokens.
+  const {data,error}=await supabase.functions.invoke('share',{body})
+  if(error) throw new Error(navigator.onLine?unavailable:'Нет интернета. Публичная программа не сохраняется на устройстве.')
+  return data
 }
-
-export interface SharedFile { id: string; ownerId: string; name: string; mime: string; size: number; url: string }
-
-export interface SharedTrip {
-  trip: Trip
-  items: Item[]
-  files: SharedFile[]
-  details: boolean
-  ownerName: string
+export async function previewShare(tripId: string): Promise<Preview> {
+  await syncForHandoff()
+  const p=await invoke({action:'preview',tripId})
+  if(typeof p?.receipt!=='string'||p.receipt.length>200||!Number.isFinite(Date.parse(p.expiresAt)))throw new Error(unavailable)
+  return {dto:parsePublicDTO(p.dto),receipt:p.receipt,expiresAt:p.expiresAt}
 }
-
-export function shareUrl(token: string): string {
-  return `${location.origin}${location.pathname}#/s/${token}`
+export async function confirmShare(tripId: string,receipt: string): Promise<ShareLink> {
+  // Sync again so offline edits between preview and confirmation are checked.
+  await syncForHandoff()
+  const r=await invoke({action:'confirm',tripId,receipt});return parseLink({...r,invalid:false})
 }
-
-function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(18))
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+function parseLink(r: any): ShareLink {
+  if(typeof r?.id!=='string'||!Number.isFinite(Date.parse(r.createdAt))||!Number.isFinite(Date.parse(r.expiresAt))||typeof r.invalid!=='boolean'||(!r.invalid && (typeof r.token!=='string'||!/^v2\.[\w-]{1,16}\.[\w-]{43}\.[\w-]{43}$/.test(r.token))))throw new Error(unavailable)
+  return {id:r.id,createdAt:r.createdAt,expiresAt:r.expiresAt,invalid:r.invalid,token:r.invalid?null:r.token}
 }
-
-export async function createShare(tripId: string, includeDetails: boolean): Promise<string> {
-  // Сначала отправляем последние изменения, чтобы по ссылке была актуальная версия
-  await syncNow()
-  const token = randomToken()
-  const { error } = await supabase.from('shares').insert({ token, trip_id: tripId, include_details: includeDetails })
-  if (error) throw new Error(error.message)
-  return token
-}
-
 export async function listShares(tripId: string): Promise<ShareLink[]> {
-  const { data, error } = await supabase
-    .from('shares')
-    .select('token, trip_id, include_details, created_at')
-    .eq('trip_id', tripId)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
-  return data ?? []
+  const r=await invoke({action:'list',tripId});if(!Array.isArray(r.links)||r.links.length>100)throw new Error(unavailable);return r.links.map(parseLink)
 }
-
-export async function revokeShare(token: string) {
-  // Обновляем сессию, если телефон долго был в фоне и токен входа истёк
-  await supabase.auth.getSession()
-  const { data, error } = await supabase
-    .from('shares')
-    .update({ revoked_at: new Date().toISOString() })
-    .eq('token', token)
-    .select('token')
-  if (error) throw new Error(navigator.onLine ? error.message : 'Нужен интернет, чтобы отозвать ссылку')
-  if (!data?.length) throw new Error('Не получилось отозвать ссылку. Попробуйте ещё раз.')
+export async function legacyCount(tripId: string): Promise<number> {
+  const {count,error}=await supabase.from('shares').select('created_at',{count:'exact',head:true}).eq('trip_id',tripId)
+  if(error)throw new Error(unavailable);return count??0
 }
-
-export async function fetchShared(token: string): Promise<SharedTrip | null> {
-  const { data, error } = await supabase.functions.invoke('share', { body: { token } })
-  if (error) {
-    const status = (error as { context?: Response }).context?.status
-    if (status === 404) return null
-    throw new Error(navigator.onLine ? 'Не удалось открыть поездку' : 'Нет интернета')
-  }
-  return data as SharedTrip
+export async function revokeShare(tripId: string,id: string) { await invoke({action:'revoke',tripId,id}) }
+export async function fetchShared(token: string): Promise<PublicTripDTO | null> {
+  if(!navigator.onLine) return null
+  if(!/^v2\.[\w-]{1,16}\.[\w-]{43}\.[\w-]{43}$/.test(token))return null
+  try { return parsePublicDTO(await invoke({action:'fetch',token})) } catch { return null }
+}
+export async function sendPublicProgram(token: string): Promise<'shared'|'copied'|'cancelled'> {
+  const url=shareUrl(token)
+  if(navigator.share){try{await navigator.share({title:'Программа путешествия',text:'Программа путешествия',url});return 'shared'}catch{return 'cancelled'}}
+  try{await navigator.clipboard.writeText(url);return 'copied'}catch{return 'cancelled'}
 }

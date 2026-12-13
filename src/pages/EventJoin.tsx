@@ -38,10 +38,10 @@ export default function EventJoin() {
   return <>
     <PageHeader title="Приглашение на событие" />
     <div className="invite-card">
-      <h2 className="invite-title">{info.title}</h2>
-      <p>{info.owner_name ? `${info.owner_name} приглашает вас на событие.` : 'Вас приглашают на событие.'}</p>
+      <h2 className="invite-title">Приглашение на событие</h2>
+      <p>Вас пригласили на событие. Войдите в приложение, чтобы принять приглашение.</p>
       <p>{info.scope === 'event' ? 'Вы увидите только это событие: место, время, заметки и прикреплённые файлы.' : `Вы получите доступ ко всей поездке: событиям, броням, билетам и файлам.${info.role === 'editor' ? ' Вы также сможете их добавлять и менять.' : ' Только просмотр.'}`}</p>
-      {sync.user && <div className="form-actions"><button className="btn btn-primary" onClick={join} disabled={busy}>{busy ? 'Присоединяюсь…' : info.own || info.joined ? 'Открыть' : 'Присоединиться'}</button><Link to="/trips" className="btn" onClick={() => setPendingEventInvite(null)}>Не сейчас</Link></div>}
+      {sync.user && <div className="form-actions"><button className="btn btn-primary" onClick={join} disabled={busy}>{busy ? 'Присоединяюсь…' : 'Присоединиться'}</button><Link to="/trips" className="btn" onClick={() => setPendingEventInvite(null)}>Не сейчас</Link></div>}
       {err && <p className="error" role="alert">{err}</p>}
     </div>
     {!sync.user && <><p className="muted">Чтобы присоединиться, войдите или зарегистрируйтесь.</p><AccountSection /></>}

@@ -34,7 +34,7 @@ end $$;
 reset role;
 set local role anon;
 select set_config('request.jwt.claim.sub','',true);
-select pg_temp.check_true(public.event_invite_info('event-view-01234567890123456789')->>'title' = 'Concert','anonymous invitation preview');
+select pg_temp.check_true(public.event_invite_info('event-view-01234567890123456789') = '{"type":"event","scope":"event","role":"viewer"}'::jsonb,'anonymous invitation preview has only fixed scope and role');
 select pg_temp.check_true(public.event_invite_info('event-view-01234567890123456789')->>'trip_id' is null,'event preview hides trip id');
 select pg_temp.check_true(public.event_invite_info('invalid') is null,'unknown invitation');
 reset role;

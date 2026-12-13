@@ -1,0 +1,23 @@
+name: Public sharing security (isolated SQL)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - 'scripts/test-public-share-sql.sh'
+      - 'tests/public-share.integration.mjs'
+      - 'tests/fixtures/public-share-*.sql'
+      - '.github/workflows/public-share-security.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: scripts/test-public-share-sql.sh

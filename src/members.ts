@@ -87,12 +87,13 @@ export async function revokeInvites(tripId: string) {
   if (error) throw new Error(online('Не получилось отозвать ссылки'))
 }
 
-export interface InviteInfo { trip_id: string; role: Role; title: string | null; owner_name: string | null; own: boolean; joined: boolean }
+export interface InviteInfo { type: 'trip' | 'event'; scope: 'trip' | 'event'; role: Role }
 
 export async function inviteInfo(token: string): Promise<InviteInfo | null> {
   const { data, error } = await supabase.rpc('invite_info', { p_token: token })
   if (error) throw new Error(online('Не получилось открыть приглашение'))
-  return data as InviteInfo | null
+  if (!data || !['trip','event'].includes(data.type) || !['trip','event'].includes(data.scope) || !['viewer','editor'].includes(data.role)) return null
+  return { type: data.type, scope: data.scope, role: data.role }
 }
 
 export async function joinTrip(token: string): Promise<string> {

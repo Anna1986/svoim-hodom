@@ -15,19 +15,16 @@ export default function Join() {
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    if (!sync.ready || !token) return
-    inviteInfo(token).then(setInfo).catch((e) => setErr(e.message))
+    let active = true
+    setInfo(undefined); setErr('')
+    if (sync.ready && token) inviteInfo(token).then(data => { if (active) setInfo(data) }).catch(() => { if (active) setErr('Не получилось открыть приглашение') })
+    return () => { active = false }
   }, [token, sync.ready, sync.user?.id])
 
   // До входа запоминаем приглашение, чтобы вернуться к нему после входа или подтверждения почты
   useEffect(() => {
     if (sync.ready && token && info) setPendingInvite(sync.user ? null : token)
   }, [sync.ready, sync.user?.id, token, info])
-
-  // Своя поездка или уже участник — сразу открываем
-  useEffect(() => {
-    if (sync.user && info && (info.own || info.joined)) { setPendingInvite(null); navigate(`/trips/${info.trip_id}`, { replace: true }) }
-  }, [sync.user?.id, info])
 
   async function join() {
     setBusy(true); setErr('')
@@ -40,7 +37,7 @@ export default function Join() {
 
   if (err && info === undefined) return <Empty icon="📡"><p>{err}</p><Link to="/trips" className="btn">К поездкам</Link></Empty>
   if (info === undefined) return null
-  if (info === null || !info.title) {
+  if (info === null) {
     return <Empty icon="🔗"><p>Приглашение больше не действует. Попросите прислать новую ссылку.</p><Link to="/trips" className="btn">К поездкам</Link></Empty>
   }
 
@@ -48,9 +45,9 @@ export default function Join() {
     <>
       <PageHeader title="Приглашение в путешествие" />
       <div className="invite-card">
-        <div className="invite-title">{info.title}</div>
+        <div className="invite-title">{info.scope === 'event' ? 'Приглашение на событие' : 'Приглашение в путешествие'}</div>
         <p>
-          {info.owner_name ? <><b>{info.owner_name}</b> приглашает вас в путешествие.</> : 'Вас приглашают в путешествие.'}{' '}
+          Вас пригласили присоединиться. Войдите в приложение, чтобы принять приглашение.{' '}
           {info.role === 'editor'
             ? 'Вы сможете смотреть её и добавлять свои брони, билеты и события.'
             : 'Вы сможете смотреть план, брони и билеты.'}

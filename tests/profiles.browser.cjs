@@ -40,7 +40,7 @@ const check = async (label, fn) => { await fn(); console.log(`PASS ${++passed}: 
     }
     if (path.endsWith('/rpc/trip_people')) body = [{user_id:uid,name:storedName,role:'owner'},{user_id:guest,name:'',role:'viewer'}]
     if (path.endsWith('/trip_invites')) body = [{ token:'fixture-invite' }]
-    if (path.endsWith('/rpc/invite_info')) body = {trip_id:'profile-trip',role:'viewer',title:'Тестовая поездка',owner_name:'Анна',own:false,joined:false}
+    if (path.endsWith('/rpc/invite_info')) body = {type:'trip',scope:'trip',role:'viewer'}
     if (path.endsWith('/rpc/join_trip')) body = 'profile-trip'
     await route.fulfill({ contentType:'application/json',body:JSON.stringify(body) })
    })

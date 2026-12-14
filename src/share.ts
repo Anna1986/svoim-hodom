@@ -1,5 +1,4 @@
 import { supabase } from './supabase'
-import { syncNow } from './sync'
 import type { Item, Trip } from './db'
 
 export interface ShareLink {
@@ -23,18 +22,9 @@ export function shareUrl(token: string): string {
   return `${location.origin}${location.pathname}#/s/${token}`
 }
 
-function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(18))
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-export async function createShare(tripId: string, includeDetails: boolean): Promise<string> {
-  // Сначала отправляем последние изменения, чтобы по ссылке была актуальная версия
-  await syncNow()
-  const token = randomToken()
-  const { error } = await supabase.from('shares').insert({ token, trip_id: tripId, include_details: includeDetails })
-  if (error) throw new Error(error.message)
-  return token
+/** Public links are disabled server-side (P0). Never issue legacy links. */
+export async function createShare(_tripId: string, _includeDetails: boolean): Promise<string> {
+  throw new Error('Публичные ссылки временно недоступны. Пригласите попутчика через раздел участников.')
 }
 
 export async function listShares(tripId: string): Promise<ShareLink[]> {

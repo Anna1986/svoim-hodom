@@ -101,7 +101,7 @@ const check = async (label, fn) => { await fn(); console.log(`PASS ${++passed}: 
   }))
   await check('roster shows organiser, participant, initials, fallback and active invitation status',async()=>{
    await p.goto(base+'/#/trips/profile-trip')
-   await p.getByRole('button',{name:/Участники/}).click()
+   await p.getByRole('button',{name:'Попутчики',exact:true}).click()
    const dialog=p.getByRole('dialog',{name:'Участники поездки'})
    await dialog.getByText('Мария (вы)',{exact:true}).waitFor()
    await dialog.getByText('Организатор',{exact:true}).waitFor()

@@ -1,3 +1,4 @@
+import { CabinetIcon } from './CabinetIcon'
 import { useState } from 'react'
 import { ImportError, IMPORT_MESSAGES, readTicket } from '../ticketImport'
 import type { ParsedTicket } from '../ticketParse'
@@ -30,8 +31,8 @@ export function TicketImport({ onResult, big = false }: { onResult: (r: ImportRe
   }
 
   return (
-    <label className={`ticket-import ${big ? 'ticket-import-big' : ''} ${busy ? 'is-busy' : ''}`}>
-      <span className="ticket-import-icon">{busy ? '⏳' : '📄'}</span>
+    <label className={`ticket-import ${big ? 'ticket-import-big' : ''} ${busy ? 'is-busy' : ''}`} tabIndex={busy?-1:0} role="button" aria-disabled={busy} onKeyDown={e=>{if(!busy&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.currentTarget.querySelector('input')?.click()}}}>
+      <CabinetIcon name={busy?'clock':'file-text'} size={24}/>
       <span className="ticket-import-text">
         <b>{busy ? 'Читаю файл…' : big ? 'Загрузить билет или бронь' : 'Заполнить из файла билета'}</b>
         <small>PDF, фото или скриншот. Распознавание на устройстве.</small>

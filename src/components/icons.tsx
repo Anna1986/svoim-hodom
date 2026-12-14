@@ -1,4 +1,4 @@
-export { IconSuitcase, IconUser, IconCompass } from './navigationIcons'
+export { IconSuitcase, IconUser, IconCompass, IconCalendar } from './navigationIcons'
 import type { Category } from '../db'
 import { CATEGORIES } from '../db'
 import flight from '../assets/icons/flight.png'
@@ -28,12 +28,6 @@ const svg = (size: number, className: string, children: React.ReactNode, fill = 
     {children}
   </svg>
 )
-
-export const IconCalendar = ({ size = 20, className = '' }: P) => svg(size, className, <>
-  <rect x="3.5" y="5" width="17" height="15" rx="3" />
-  <path d="M8 3v4M16 3v4M3.5 10h17" />
-  <path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" strokeWidth="2.4" />
-</>)
 
 export const IconClock = ({ size = 18, className = '' }: P) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>

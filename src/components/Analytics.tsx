@@ -1,4 +1,4 @@
-import { AnalyticsNotice, explanation } from './AnalyticsNotice'
+import { AnalyticsNotice } from './AnalyticsNotice'
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 import { getAnalyticsConsent, observeAnalyticsRoute, setAnalyticsConsent, subscribeAnalytics } from '../analytics'
@@ -15,9 +15,9 @@ export function AnalyticsConsent(){
 
 export function AnalyticsSettings(){
   const consent=useConsent()
-  return <section className="section"><h2>Аналитика и конфиденциальность</h2><p className="muted small">{explanation}</p>
-    <p>Аналитика {consent==='granted'?'разрешена':consent==='denied'?'выключена':'ожидает вашего согласия'}.</p>
-    <div className="form-actions"><button className="btn" disabled={consent==='granted'} onClick={()=>setAnalyticsConsent('granted')}>Разрешить аналитику</button><button className="btn" disabled={consent==='denied'} onClick={()=>setAnalyticsConsent('denied')}>Отключить аналитику</button></div>
-    <p className="muted small"><a href="https://yandex.ru/legal/metrica_termsofuse/" target="_blank" rel="noopener noreferrer">Условия Яндекс Метрики</a></p>
+  return <section className="section analytics-settings"><h2>Аналитика и конфиденциальность</h2>
+    <p className="muted small">Обезличенная статистика помогает улучшать приложение. Билеты, документы и данные поездок не передаются. Вебвизор выключен.</p>
+    <label className="analytics-toggle"><span>Яндекс Метрика</span><input type="checkbox" role="switch" aria-label="Яндекс Метрика" checked={consent==='granted'} onChange={e=>setAnalyticsConsent(e.target.checked?'granted':'denied')}/></label>
+    <p className="muted small"><a href="https://yandex.ru/legal/confidential/" target="_blank" rel="noopener noreferrer">Условия конфиденциальности</a></p>
   </section>
 }

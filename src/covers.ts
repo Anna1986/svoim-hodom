@@ -1,21 +1,5 @@
 import type { Trip } from './db'
-import santorini from './assets/covers/santorini.avif'
-import paris from './assets/covers/paris.avif'
-import tropics from './assets/covers/tropics.avif'
-import istanbul from './assets/covers/istanbul.avif'
-import mountains from './assets/covers/mountains.avif'
-import moskva from './assets/covers/moskva.avif'
-import metropolis from './assets/covers/metropolis.avif'
-import coast from './assets/covers/coast.avif'
-import beach from './assets/covers/beach.avif'
-import saintPetersburg from './assets/covers/saint-petersburg.avif'
-import london from './assets/covers/london.avif'
-import shanghai from './assets/covers/shanghai.avif'
-import europe from './assets/covers/europe.avif'
-import newYork from './assets/covers/new-york.avif'
-import america from './assets/covers/america.avif'
-import china from './assets/covers/china.avif'
-
+import photos from './destinationPhotos.json'
 export type CoverKey =
   | 'santorini' | 'paris' | 'tropics' | 'istanbul' | 'mountains' | 'moskva' | 'metropolis' | 'coast' | 'beach'
   | 'saint-petersburg' | 'london' | 'shanghai' | 'europe' | 'new-york' | 'america' | 'china'
@@ -28,30 +12,22 @@ export interface Cover {
   position: string
 }
 
-// Рисунки цветными карандашами, 2:1. Главное — в правой половине: слева поверх обложки идёт текст.
+// One local, licensed photo library for both the picker and all trip views.
+const photo = (key: string) => import.meta.env.BASE_URL + photos.find(p => p.key === key)!.path
 export const COVERS: Cover[] = [
-  { key: 'moskva', label: 'Москва', src: moskva, position: '50% 10%' },
-  { key: 'saint-petersburg', label: 'Санкт-Петербург', src: saintPetersburg, position: '50% 10%' },
-  { key: 'paris', label: 'Париж', src: paris, position: '50% 8%' },
-  { key: 'london', label: 'Лондон', src: london, position: '50% 10%' },
-  { key: 'europe', label: 'Европа', src: europe, position: '50% 8%' },
-  { key: 'istanbul', label: 'Стамбул', src: istanbul, position: '50% 10%' },
-  { key: 'santorini', label: 'Санторини', src: santorini, position: '50% 20%' },
-  { key: 'coast', label: 'Побережье', src: coast, position: '50% 20%' },
-  { key: 'beach', label: 'Пляж', src: beach, position: '50% 30%' },
-  { key: 'tropics', label: 'Тропики', src: tropics, position: '50% 30%' },
-  { key: 'mountains', label: 'Горы', src: mountains, position: '50% 15%' },
-  { key: 'metropolis', label: 'Мегаполис', src: metropolis, position: '50% 10%' },
-  { key: 'shanghai', label: 'Шанхай', src: shanghai, position: '50% 8%' },
-  { key: 'china', label: 'Китай', src: china, position: '50% 25%' },
-  { key: 'new-york', label: 'Нью-Йорк', src: newYork, position: '50% 12%' },
-  { key: 'america', label: 'Америка', src: america, position: '50% 20%' },
+  { key: 'moskva', label: 'Москва', src: photo('moskva'), position: '50% 40%' },
+  { key: 'saint-petersburg', label: 'Санкт-Петербург', src: photo('saint-petersburg'), position: '50% 50%' },
+  { key: 'paris', label: 'Париж', src: photo('paris'), position: '50% 35%' },
+  { key: 'istanbul', label: 'Стамбул', src: photo('istanbul'), position: '50% 50%' },
+  { key: 'coast', label: 'Побережье', src: photo('coast'), position: '50% 50%' },
+  { key: 'mountains', label: 'Горы', src: photo('mountains'), position: '50% 50%' },
+  { key: 'europe', label: 'Европа · Лиссабон', src: import.meta.env.BASE_URL+'images/lisbon-alfama.jpg', position: '50% 50%' },
 ]
 
 const BY_KEY = Object.fromEntries(COVERS.map((c) => [c.key, c])) as Record<CoverKey, Cover>
 
 /** Ключи прежних обложек, сохранённые в поездках: «moscow» раньше был «Мегаполисом», «amalfi» — «Побережьем». */
-const LEGACY: Record<string, CoverKey> = { moscow: 'metropolis', amalfi: 'coast' }
+const LEGACY: Record<string, CoverKey> = { moscow: 'europe', amalfi: 'coast', metropolis: 'europe', london: 'europe', shanghai: 'europe', china: 'europe', 'new-york': 'europe', america: 'europe', santorini: 'coast', beach: 'coast', tropics: 'coast' }
 
 /** Сохранённый в поездке ключ → действующий ключ обложки; пустая строка — «подбирать автоматически». */
 export function savedCoverKey(cover: string | undefined): CoverKey | '' {
@@ -60,7 +36,7 @@ export function savedCoverKey(cover: string | undefined): CoverKey | '' {
 }
 
 /** Обложки без конкретного города — для поездок, направление которых не удалось узнать. */
-const GENERIC: CoverKey[] = ['coast', 'mountains', 'metropolis', 'beach', 'tropics']
+const GENERIC: CoverKey[] = ['coast', 'mountains', 'europe']
 
 /**
  * Подбор обложки по направлению: ищем ключевые слова в названии и направлении.
@@ -94,7 +70,7 @@ function hash(s: string): number {
 export function autoCoverKey(trip: Pick<Trip, 'id' | 'title' | 'destination'>): CoverKey {
   const text = `${trip.destination} ${trip.title}`.toLowerCase().replace(/ё/g, 'е')
   for (const [key, words] of RULES) {
-    if (words.some((w) => text.includes(w))) return key
+    if (words.some((w) => text.includes(w))) return savedCoverKey(key) as CoverKey
   }
   // Не узнали направление — выбираем по поездке из обложек без конкретного города, чтобы они были разными.
   return GENERIC[hash(trip.id || text) % GENERIC.length]
@@ -105,5 +81,5 @@ export function coverFor(trip: Pick<Trip, 'id' | 'title' | 'destination'> & { co
 }
 
 export function coverByKey(key: CoverKey): Cover {
-  return BY_KEY[key]
+  return BY_KEY[savedCoverKey(key) || 'coast']
 }

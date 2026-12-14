@@ -1,0 +1,122 @@
+/* Route 2.0 planning — presentation only; existing form and server contracts. */
+.planner-page { max-width: 1080px; margin-inline: auto; }
+.planner-page .title-row { gap: 12px; flex-wrap: wrap; }
+.planner-page .title-row > .btn { margin-left: auto; }
+.planner-intro { color: var(--muted); font-size: 15px; line-height: 1.6; margin: -4px 0 24px; max-width: 70ch; }
+.planner-page .section { border: 1px solid var(--border); border-radius: 8px; padding: 20px; box-shadow: none; background: var(--surface); }
+.planner-page .field { gap: 8px; min-width: 0; margin: 0; }
+.planner-page .field input, .planner-page .field select, .planner-page .field textarea { border: 1px solid var(--border); border-radius: 8px; min-height: 44px; padding: 10px 12px; font-size: 16px; background: var(--surface); width: 100%; min-width: 0; }
+.planner-page .field > span, .planner-page .planning-budget-title { font-size: 13px; color: var(--muted); }
+.explore-page .explore-params { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: 16px; }
+.explore-params .explore-dates { font-size: 13px; margin: 0; }
+.explore-page .hot-link { display: flex; align-items: center; justify-content: flex-end; gap: 8px; background: none; color: var(--primary); padding: 0; border-radius: 0; font-size: 13px; font-weight: 400; min-height: 32px; }
+.explore-page .explore-search, .planning-order-filters { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 16px; }
+.explore-page .chips { display: flex; flex-wrap: nowrap; overflow-x: auto; padding-block: 4px 12px; margin-bottom: 12px; gap: 8px; }
+.explore-page .chips button { flex-shrink: 0; border-radius: 8px; min-height: 44px; border: 0; background: var(--primary-soft); color: var(--primary); }
+.explore-page .chips .chip-active { background: var(--primary); color: white; }
+.explore-page .group { margin-bottom: 28px; }
+.explore-page .group > h2 { font-size: 20px; margin: 0 0 16px; }
+.explore-page .deals { grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 16px; }
+.explore-page .deal { border-radius: 8px; border: 1px solid var(--border); background: var(--surface); box-shadow: none; min-width: 0; display: flex; flex-direction: column; }
+.explore-page .deal-cover { aspect-ratio: auto; background: none; flex: 1; }
+.destination-photo { position: relative; height: 160px; background: var(--primary-soft); }
+.destination-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.destination-photo small { position: absolute; bottom: 8px; left: 8px; background: var(--surface); color: var(--muted); font-size: 10px; padding: 4px 8px; border-radius: 4px; }
+.destination-photo-fallback { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.explore-page .deal-info { height: auto; max-width: none; padding: 16px 16px 0; display: block; }
+.explore-page .deal-city { font-size: 18px; font-weight: 600; color: var(--text); margin: 0 0 8px; }
+.destination-country { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.explore-page .deal-blurb { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
+.explore-page .deal-actions { display: flex; flex-wrap: wrap; padding: 16px; gap: 8px; align-items: center; }
+.explore-page .deal-actions .btn { font-size: 12px; padding: 8px; min-height: 44px; }
+.explore-custom h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0; }
+.explore-custom .form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; gap: 16px; max-width: none; }
+.explore-custom .form > .btn { width: fit-content; }
+.photo-credits { display: inline-flex; min-height: 44px; align-items: center; font-size: 12px; color: var(--muted); }
+.planning-form-page { max-width: 880px; }
+.planner-page .planning-form { max-width: none; gap: 16px; }
+.planning-form-block { padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); display: grid; gap: 16px; min-width: 0; }
+.planning-form-block h2 { display: flex; gap: 12px; align-items: center; margin: 0 0 4px; font-size: 18px; }
+.planning-form-block h2 .cabinet-icon { color: var(--muted); flex-shrink: 0; }
+.planning-form-block p { margin: 0; }
+.planning-form-block .planning-budget-fields { gap: 12px; }
+.planning-form-block .planning-budget-fields input, .planning-form-block .planning-budget-fields select { height: 44px; border-radius: 8px; }
+.planner-page .planning-preferences { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 16px; }
+.planning-preferences legend { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+.planning-preferences label { font-size: 14px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.planning-preferences label:has(input:checked) { background: var(--primary-soft); border-color: transparent; }
+.planning-preferences input { width: 18px; height: 18px; accent-color: var(--primary); flex-shrink: 0; }
+.planning-submit { display: flex; flex-wrap: wrap; gap: 12px; padding-block: 8px; }
+.planning-submit .error { width: 100%; }
+.planning-counts { flex-wrap: nowrap; overflow-x: auto; padding-block: 4px 12px; margin: 0 0 8px; }
+.planning-counts .chip { flex-shrink: 0; border: 1px solid var(--border); border-radius: 8px; min-height: 44px; color: var(--muted); background: var(--surface); }
+.planning-counts .chip-active { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
+.planning-order-list { display: grid; gap: 12px; }
+.planner-page .planning-order-card { display: block; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; box-shadow: none; }
+.planning-order-card:hover { background: var(--surface); border-color: var(--muted); }
+.planning-order-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.planning-order-heading h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.planning-status { background: var(--primary-soft); color: var(--primary); border-radius: 4px; padding: 4px 8px; font-size: 12px; font-weight: 500; width: fit-content; flex-shrink: 0; }
+.planning-status-cancelled { background: var(--bg); color: var(--muted); }
+
+.planning-order-meta { display: flex; flex-wrap: wrap; gap: 16px 24px; color: var(--text); font-size: 14px; }
+.planning-order-meta > span { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.planning-order-meta .cabinet-icon { color: var(--muted); flex-shrink: 0; }
+.planning-order-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; font-size: 12px; color: var(--muted); }
+.planning-order-footer > span:last-child { color: var(--primary); flex-shrink: 0; }
+.planning-customer { font-size: 13px; color: var(--muted); margin: 16px 0 0; overflow-wrap: anywhere; }
+.planning-empty { text-align: center; padding: 28px 16px; color: var(--muted); }
+.planning-detail-page { max-width: 880px; }
+.planning-admin-detail { max-width: 1160px; }
+.planning-detail-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; align-items: start; }
+.planning-admin-detail .planning-detail-grid { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
+.planning-detail-grid .section { margin: 0; }
+.planning-request > .planning-status { margin: 0 0 12px; font-size: 16px; }
+.planning-id { font-size: 11px; line-height: 1.5; margin-bottom: 20px; }
+.planning-details { gap: 4px; margin-bottom: 0; }
+.planning-details dt { font-size: 12px; margin-top: 16px; }
+.planning-details dd { font-size: 15px; line-height: 1.6; }
+.planning-details dd.preserve-lines { padding-top: 4px; }
+.planning-admin-work { display: grid; gap: 20px; min-width: 0; }
+.planning-admin-work h2 { font-size: 18px; margin: 0 0 16px; }
+.planning-admin-work .form-actions { gap: 8px; flex-wrap: wrap; }
+.planning-admin-work .form-actions .btn { min-width: 0; white-space: normal; }
+.planning-admin-work .form { max-width: none; }
+.planning-admin-work .planning-comment { font-size: 14px; line-height: 1.6; padding-block: 16px; }
+.planning-result { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
+.planning-result h3 { font-size: 18px; margin: 0 0 8px; }
+.planning-result p { font-size: 14px; }
+@media (max-width: 1023px) {
+ .explore-page .deals { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .planning-admin-detail .planning-detail-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 767px) {
+ .planner-page .title-row > .btn { margin-left: 0; }
+ .planner-intro { font-size: 14px; margin-bottom: 20px; }
+ .planner-page .section, .planning-form-block { padding: 16px; }
+ .explore-page .explore-params { grid-template-columns: minmax(0,1fr); gap: 12px; }
+ .explore-page .hot-link { justify-content: flex-start; }
+ .explore-page .explore-search, .planning-order-filters { grid-template-columns: minmax(0,1fr); }
+ .explore-page .deals { grid-template-columns: minmax(0,1fr); }
+ .explore-page .deal-cover { display: grid; grid-template-columns: 112px minmax(0,1fr); }
+ .destination-photo { height: 100%; min-height: 160px; }
+ .destination-photo small { left: 4px; bottom: 4px; right: 4px; padding: 4px; font-size: 9px; text-align: center; }
+ .explore-page .deal-info { padding: 16px 12px; }
+ .explore-page .deal-city { font-size: 17px; }
+ .explore-page .deal-actions { padding: 12px; border-top: 1px solid var(--border); }
+ .explore-custom .form { grid-template-columns: minmax(0,1fr); }
+ .planning-form-block h2 { font-size: 16px; gap: 8px; }
+ .planning-form-block > .field-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+ .planning-form-block:first-child > .field-row:first-of-type { grid-template-columns: minmax(0,1fr); }
+ .planner-page .planning-preferences { grid-template-columns: minmax(0,1fr); }
+ .planning-order-heading { gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+ .planning-order-heading h2 { font-size: 17px; }
+ .planning-order-meta { flex-direction: column; gap: 12px; font-size: 13px; }
+ .planning-order-footer { flex-wrap: wrap; margin-top: 16px; line-height: 1.5; }
+}
+
+.destination-photo[data-photo="paris"] img { object-position: 50% 24%; }
+.explore-dates .cabinet-icon { color: var(--primary); }
+
+.planning-form-block .field-row { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); }
+@media (max-width: 767px) { .planning-form-block:first-child > .field-row:first-of-type { grid-template-columns: minmax(0,1fr); } }

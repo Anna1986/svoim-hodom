@@ -1,0 +1,110 @@
+/* Route 2.0, stage 3. Scoped presentation; plan, dates, files and access rules are reused. */
+.my-day { max-width: 1040px; margin-inline: auto; min-width: 0; }
+.my-day .page-header { margin-bottom: 12px; }
+.my-day .title-row { gap: 12px; flex-wrap: wrap; }
+.my-day .title-row h1 { font-size: 32px; }
+.my-day .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; gap: 8px; min-height: 44px; }
+.my-day .day-share { margin-left: auto; max-width: 188px; font-size: 12px; line-height: 1.4; padding: 8px 12px; }
+.my-day .day-trip-title { font-size: 18px; margin: 0; }
+.my-day .day-selected-date { color: var(--muted); font-size: 14px; margin: 8px 0 16px; gap: 12px; }
+.my-day .day-selected-date .pill { background: transparent; padding: 0; color: var(--muted); font-size: 12px; }
+.my-day .day-ribbon { gap: 8px; padding: 4px 2px 8px; margin-bottom: 8px; overscroll-behavior-x: contain; }
+.my-day .day-date { border-radius: 8px; min-width: 80px; padding: 8px 12px; gap: 4px; min-height: 64px; border-color: var(--border); }
+.my-day .day-date > span { font-size: 14px; font-weight: 500; }
+.my-day .day-date small { font-size: 12px; }
+.my-day .day-date[aria-current='date']:not(.day-date-selected) { border-color: var(--border); background: var(--primary-soft); }
+.my-day .day-date[aria-current='date']:not(.day-date-selected) > span { color: var(--primary); }
+.my-day .day-date-selected { background: var(--primary); color: var(--surface); border-color: transparent; }
+.my-day .day-date-selected[aria-current='date'] { border-color: transparent; }
+.my-day .day-date-selected small { color: var(--surface); }
+.my-day .day-toolbar { margin: 8px 0 20px; }
+.my-day .day-toolbar .btn { font-size: 12px; padding: 8px 12px; }
+.my-day .day-next { margin: 0 0 24px; padding: 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: none; }
+.my-day .day-status { font-weight: 500; font-size: 12px; padding: 4px 8px; border-radius: 4px; }
+.my-day .day-next-heading { margin-top: 16px; align-items: flex-start; gap: 12px; }
+.my-day .day-next-heading > .cabinet-icon { margin-top: 4px; color: var(--muted); }
+.my-day .day-next-heading h2 { font-size: 22px; line-height: 1.3; }
+.my-day .day-next-heading .small { font-size: 12px; }
+.my-day .day-next-time { font-size: 28px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; margin: 16px 0; letter-spacing: -.025em; }
+.my-day .day-address { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.my-day .day-address .cabinet-icon { margin-top: 4px; }
+.my-day .day-metadata { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 8px 0; color: var(--muted); font-size: 12px; }
+.my-day .day-meta { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.my-day .day-meta .cabinet-icon { margin-top: 2px; }
+.my-day .day-actions { gap: 8px; margin: 16px 0 0; }
+.my-day .day-actions .btn { min-height: 44px; font-size: 12px; padding: 8px 12px; }
+.my-day .day-next .day-actions .btn:first-child { background: var(--primary); color: var(--surface); border-color: transparent; }
+.my-day .day-notice, .my-day .day-conflicts { padding: 16px; border-radius: 8px; margin: 16px 0; }
+.my-day .day-conflicts { background: var(--surface); color: var(--muted); border: 1px solid var(--border); font-size: 12px; }
+.my-day .day-conflicts strong { color: var(--text); font-weight: 500; }
+.my-day .day-plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 16px; }
+.my-day .day-plan-heading .day-section-title { margin: 0; }
+.my-day .day-plan-heading .btn { font-size: 12px; padding: 8px 12px; }
+.my-day .day-section-title { font-size: 18px; margin: 24px 0 16px; }
+.my-day .day-events { gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.my-day .day-entry { padding: 12px; }
+.my-day .day-entry + .day-entry { border-top: 1px solid var(--border); }
+.my-day .day-entry > .event { display: grid; grid-template-columns: 60px 20px minmax(0,1fr); gap: 8px; padding: 0; border: 0 !important; border-radius: 0; background: transparent; opacity: 1; align-items: start; }
+.my-day .day-entry .event-time { font-size: 22px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.025em; color: var(--text); }
+.my-day .day-entry .event-time .row-sub { font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 4px; letter-spacing: 0; }
+.my-day .day-entry .event > .cabinet-icon { color: var(--muted); margin-top: 4px; }
+.my-day .day-entry .event-label { text-transform: none; letter-spacing: 0; font-weight: 400; display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.my-day .day-entry .event-title { font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--text); }
+.my-day .day-entry .row-sub { font-size: 12px; line-height: 1.5; color: var(--muted); margin-top: 4px; }
+.my-day .day-entry .day-status { margin-top: 8px; }
+
+.my-day .day-entry-past .event-title, .my-day .day-entry-past .event-time { color: var(--muted); }
+.my-day .day-entry-nearest { background: var(--primary-soft); }
+.my-day .day-entry-current .event-time { color: var(--primary); }
+.my-day .day-entry-nearest .day-status { background: var(--surface); }
+.my-day .day-empty { padding: 32px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; text-align: center; }
+.my-day .day-empty > .cabinet-icon { color: var(--muted); }
+.my-day .day-empty h3 { font-size: 20px; margin: 16px 0 8px; }
+.my-day .day-empty p { font-size: 14px; color: var(--muted); margin: 0 0 24px; }
+.my-day .day-undated { border-radius: 8px; padding: 16px; font-size: 14px; }
+.my-day .day-undated summary { min-height: 44px; align-content: center; }
+@media (min-width: 768px) {
+  .my-day .day-entry { padding: 16px 24px; }
+  .my-day .day-entry > .event { grid-template-columns: 88px 24px minmax(0,1fr); gap: 16px; }
+  .my-day .day-entry .event-time { font-size: 28px; }
+  .my-day .day-entry .event-title { font-size: 20px; }
+  .my-day .day-entry-details { margin-left: 144px; }
+  .my-day .day-next { padding: 24px; }
+  .my-day .day-next-time { font-size: 36px; }
+}
+
+.my-day .day-navigation-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0 24px; }
+.my-day .day-navigation-controls .day-toolbar { margin: 0; }
+
+.my-day .event-body > .day-status { align-self: flex-start; }
+
+.my-day .day-selected-date { text-transform: capitalize; }
+.my-day .day-selected-date .pill { text-transform: none; }
+.my-day .day-entry-details { margin-left: 96px; }
+.my-day .day-entry-details > summary { color: var(--primary); cursor: pointer; min-height: 44px; align-content: center; font-size: 12px; width: fit-content; }
+.my-day .day-entry-extra { padding: 0 0 8px; }
+.my-day .day-entry-extra .day-actions { margin-top: 8px; }
+.my-day .day-entry-extra > .row-sub { margin: 4px 0; }
+.my-day .day-entry-extra .day-metadata { margin: 8px 0; }
+.my-day .day-access-tools { margin-top: 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.my-day .day-access-tools > summary { min-height: 44px; align-content: center; cursor: pointer; font-size: 14px; color: var(--muted); }
+.my-day .day-access-tools .btn { font-size: 12px; max-width: 100%; }
+.my-day .day-calendar-picker { position: relative; }
+.my-day .day-calendar-picker > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; list-style: none; }
+.my-day .day-calendar-picker > summary::-webkit-details-marker { display: none; }
+.my-day .day-calendar-panel { position: absolute; top: calc(100% + 8px); left: 0; width: 328px; box-sizing: border-box; padding: 4px; z-index: 20; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.my-day .day-calendar-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.my-day .day-calendar-month strong { font-size: 14px; font-weight: 500; text-transform: capitalize; }
+.my-day .day-calendar-month .icon-btn { width: 44px; min-height: 44px; flex: none; }
+.my-day .day-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
+.my-day .day-calendar-weekday { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 0; }
+.my-day .day-calendar-grid button { min-height: 44px; min-width: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.my-day .day-calendar-grid button:disabled { opacity: .4; cursor: default; }
+.my-day .day-calendar-grid button[aria-current='date'] { text-decoration: underline; text-underline-offset: 4px; }
+.my-day .day-calendar-grid button[aria-pressed='true'] { background: var(--primary); color: var(--surface); }
+.my-day .day-calendar-grid button:not(:disabled):hover { background: var(--primary-soft); color: var(--primary); }
+.my-day .day-program-preview { display: block; font-size: 14px; }
+.my-day .day-program-preview > span { display: block; margin-bottom: 8px; }
+.my-day .day-program-preview textarea { display: block; width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--bg); font: inherit; line-height: 1.6; resize: vertical; }
+@media (max-width: 350px) { .my-day .day-calendar-panel { left: -16px; width: 100vw; } }
+@media (min-width: 768px) { .my-day .day-entry-details { margin-left: 144px; } }

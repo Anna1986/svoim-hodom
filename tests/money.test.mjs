@@ -62,3 +62,29 @@ test('large totals retain exact cents without overflowing Number', () => {
   assert.equal(formatMoneyTotal(total).replace(/\s/g, ''), '180143985094819,82₽')
   assert.match(formatMoneyTotal({ currency: 'JPY', amountMinor: 1234n }).replace(/\s/g, ''), /^1234/)
 })
+
+test('budget limit compares its currency only and never counts a limit as an expense', async () => {
+  const {budgetUsage}=await import('../src/money.ts')
+  const totals=[{currency:'EUR',amountMinor:10025n},{currency:'RUB',amountMinor:999999n}]
+  assert.deepEqual(budgetUsage(parseTicketPrice('200','EUR'),totals),{currency:'EUR',planned:20000n,spent:10025n,remaining:9975n,percent:50n,progress:50,exceeded:false})
+  assert.equal(budgetUsage(undefined,totals),null)
+  assert.equal(budgetUsage({currency:'EUR',amountMinor:-1},totals),null)
+  assert.equal(budgetUsage(parseTicketPrice('200','USD'),totals).spent,0n)
+})
+test('over-budget, zero limit and exact negative balance are safe', async()=>{
+ const {budgetUsage,formatBudgetBalance}=await import('../src/money.ts')
+ const totals=[{currency:'EUR',amountMinor:10025n}]
+ assert.equal(budgetUsage(parseTicketPrice('100','EUR'),totals).remaining,-25n)
+ assert.equal(budgetUsage(parseTicketPrice('100','EUR'),totals).exceeded,true)
+ assert.equal(budgetUsage(parseTicketPrice('0','EUR'),totals).progress,100)
+ assert.equal(budgetUsage(parseTicketPrice('0','EUR'),[]).progress,0)
+ assert.equal(formatBudgetBalance({currency:'EUR',amountMinor:-25n}).replace(/\s/g,''),'−0,25€')
+})
+test('large totals and category ratios stay exact and bounded',async()=>{
+ const {budgetUsage,budgetPercent}=await import('../src/money.ts')
+ const total=90071992547409910000n
+ assert.equal(budgetUsage(parseTicketPrice('1','JPY'),[{currency:'JPY',amountMinor:total}]).remaining,1n-total)
+ assert.equal(budgetPercent(total,total*2n),50)
+ assert.equal(budgetPercent(total,0n),0)
+ assert.equal(budgetPercent(total,1n),100)
+})

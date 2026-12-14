@@ -7,6 +7,13 @@ import { initSync } from './sync'
 import { handleAuthRedirect } from './supabase'
 import { trackVisit, watchSupport } from './admin'
 import './styles.css'
+import './design-system.css'
+import './cabinet.css'
+import './my-day.css'
+import './bookings.css'
+import './trip-plan.css'
+import './budget-packing.css'
+import './planner.css'
 
 // Ссылки из писем (сброс пароля, подтверждение почты) — до отрисовки приложения
 handleAuthRedirect()

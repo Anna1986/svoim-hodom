@@ -77,3 +77,24 @@ export function tripBudget<T extends BudgetItem>(tripId: string, items: readonly
     totals: totals(amounts), missingCount,
   }
 }
+
+/** Compare only the chosen currency; never infer exchange rates or payment status. */
+export function budgetUsage(limit: TicketPrice | undefined, totals: MoneyTotal[]) {
+  if (priceInput(limit) === '') return null
+  const planned = BigInt(limit!.amountMinor)
+  const spent = totals.find(total => total.currency === limit!.currency)?.amountMinor ?? 0n
+  const remaining = planned - spent
+  const percent = planned > 0n ? spent * 100n / planned : spent > 0n ? 100n : 0n
+  return { currency: limit!.currency, planned, spent, remaining, percent, progress: Number(percent > 100n ? 100n : percent), exceeded: remaining < 0n }
+}
+
+/** Exact non-negative ratio for visual category indicators, bounded to 0–100. */
+export function budgetPercent(amount: bigint, total: bigint): number {
+  if (amount <= 0n || total <= 0n) return 0
+  const ratio = amount * 100n / total
+  return Number(ratio > 100n ? 100n : ratio)
+}
+
+export function formatBudgetBalance(total: MoneyTotal): string {
+  return (total.amountMinor < 0n ? '−' : '') + formatMoneyTotal({ ...total, amountMinor: total.amountMinor < 0n ? -total.amountMinor : total.amountMinor })
+}

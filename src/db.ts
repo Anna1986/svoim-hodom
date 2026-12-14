@@ -18,6 +18,7 @@ export interface Trip {
   notes: string
   planningOrderId?: string // commissioned trip; one shared entity
   planningDraft?: boolean // authoritative access is enforced by the server order
+  budgetLimit?: TicketPrice // optional plan in one currency; existing JSON sync
   packingList?: PackingItem[]
   timeZone?: string // IANA, explicitly selected; existing wall times are never converted
   trashedAt?: number | null // recoverable deletion; keep all child records

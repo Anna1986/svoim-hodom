@@ -141,3 +141,15 @@ export function directionsUrl(provider: 'yandex' | 'google', place: { text: stri
     ? `https://yandex.ru/maps/?rtext=~${encodeURIComponent(target)}&rtt=mt`
     : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target)}`
 }
+
+/** Reuse the day planner: current first, then upcoming, then a clearly labelled schedule. */
+export function nextTripEvent(trip:Trip, byDay:[string,PlanEvent[]][], items:Item[], now:number) {
+  const today=calendarDate(now,trip.timeZone)
+  const current=highlightEvent(eventsForDay(byDay,items,today),trip,today,today,now)
+  if(current)return current
+  for(const [date,events] of byDay)if(date>today){
+    const next=highlightEvent(events,trip,date,today,now)
+    if(next)return next
+  }
+  return null
+}

@@ -1,0 +1,65 @@
+key: paris
+path: images/destinations/paris.jpg
+title: File:Eiffel tower paris.jpg
+author: John Salatas
+license: CC BY-SA 4.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/4.0
+source: https://commons.wikimedia.org/wiki/File:Eiffel_tower_paris.jpg
+width: 960
+height: 1440
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: moskva
+path: images/destinations/moskva.jpg
+title: File:St Basils Cathedral-500px.jpg
+author: David Crawshaw
+license: CC BY-SA 3.0
+licenseUrl: http://creativecommons.org/licenses/by-sa/3.0/
+source: https://commons.wikimedia.org/wiki/File:St_Basils_Cathedral-500px.jpg
+width: 500
+height: 630
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: saint-petersburg
+path: images/destinations/saint-petersburg.jpg
+title: File:Saint Petersburg. Griboyedov Canal. The Church of the Savior on Spilled Blood DSC01902 2200.jpg
+author: Alexxx1979
+license: CC BY-SA 4.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/4.0
+source: https://commons.wikimedia.org/wiki/File:Saint_Petersburg._Griboyedov_Canal._The_Church_of_the_Savior_on_Spilled_Blood_DSC01902_2200.jpg
+width: 960
+height: 640
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: istanbul
+path: images/destinations/istanbul.jpg
+title: File:Blue Mosque Courtyard Dusk Wikimedia Commons.jpg
+author: Benh LIEU SONG (Flickr)
+license: CC BY-SA 3.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/3.0
+source: https://commons.wikimedia.org/wiki/File:Blue_Mosque_Courtyard_Dusk_Wikimedia_Commons.jpg
+width: 960
+height: 675
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: mountains
+path: images/destinations/mountains.jpg
+title: File:Barn on Mastlé mountain Gherdëina.jpg
+author: Wolfgang Moroder
+license: CC BY-SA 3.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/3.0
+source: https://commons.wikimedia.org/wiki/File:Barn_on_Mastl%C3%A9_mountain_Gherd%C3%ABina.jpg
+width: 960
+height: 640
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.
+
+key: coast
+path: images/destinations/coast.jpg
+title: File:Santorin (GR), Exomytis, Vlychada Beach -- 2017 -- 2999.jpg
+author: Dietmar Rabich
+license: CC BY-SA 4.0
+licenseUrl: https://creativecommons.org/licenses/by-sa/4.0
+source: https://commons.wikimedia.org/wiki/File:Santorin_(GR),_Exomytis,_Vlychada_Beach_--_2017_--_2999.jpg
+width: 960
+height: 640
+Changes: Wikimedia-generated thumbnail, CSS cropping only. Decorative cover; not an account photo.

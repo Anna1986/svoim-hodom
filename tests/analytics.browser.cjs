@@ -83,7 +83,7 @@ const check=async(label,fn)=>{await fn();console.log('PASS '+(++passed)+': '+lab
   })
   await check('SPA transitions use static URLs/titles and never reinitialise the counter',async()=>{
    await main.go('/settings');await p.getByRole('heading',{name:'Профиль',exact:true}).waitFor();await (await main.readyFrame()).waitForFunction(()=>window.__metrikaCalls.filter(c=>c[1]==='hit').length===2,null,{polling:50})
-   await main.go('/trips');await p.getByRole('heading',{name:'Поездки',exact:true}).waitFor();await (await main.readyFrame()).waitForFunction(()=>window.__metrikaCalls.filter(c=>c[1]==='hit').length===3,null,{polling:50})
+   await main.go('/trips');await p.getByRole('heading',{name:'Мои путешествия',exact:true}).waitFor();await (await main.readyFrame()).waitForFunction(()=>window.__metrikaCalls.filter(c=>c[1]==='hit').length===3,null,{polling:50})
    assert.equal((await main.calls()).filter(c=>c[1]==='init').length,1)
    const first=(await main.calls()).find(c=>c[1]==='hit')[2];assert.ok(first.includes('utm_source=telegram')&&first.includes('utm_medium=social'));assert.ok(!first.includes('PRIVATE_CAMPAIGN'))
   })
@@ -99,7 +99,7 @@ const check=async(label,fn)=>{await fn();console.log('PASS '+(++passed)+': '+lab
    }
   })
   await check('new invitation emits once, reuse/copy does not repeat it or expose a token',async()=>{
-   await main.go('/trips/'+tripId);await p.getByRole('button',{name:/Участники/}).click();const dialog=p.getByRole('dialog',{name:'Участники поездки'})
+   await main.go('/trips/'+tripId);await p.getByRole('button',{name:'Попутчики',exact:true}).click();const dialog=p.getByRole('dialog',{name:'Участники поездки'})
    await dialog.getByRole('button',{name:'Отправить приглашение',exact:true}).click();await main.waitGoal('companion_invited',1)
    await dialog.getByRole('button',{name:'Отправить приглашение',exact:true}).click();assert.equal((await main.goals('companion_invited')).length,1)
    await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
@@ -126,14 +126,14 @@ const check=async(label,fn)=>{await fn();console.log('PASS '+(++passed)+': '+lab
    const ledger=JSON.parse(await p.evaluate(()=>localStorage.getItem('analytics:goals:v1')));assert.ok(ledger.length>=5&&ledger.every(s=>/^[a-f0-9]{64}$/.test(s)))
   })
   await check('withdrawal removes vendor execution and prevents later views and goals',async()=>{
-   await main.go('/settings');await p.getByRole('button',{name:'Отключить аналитику',exact:true}).click();assert.equal(await p.locator('iframe').count(),0)
-   const before=main.packets.length;await main.go('/trips');await p.getByRole('heading',{name:'Поездки',exact:true}).waitFor();assert.equal(main.packets.length,before)
+   await main.go('/settings');await p.getByRole('switch',{name:'Яндекс Метрика',exact:true}).uncheck();assert.equal(await p.locator('iframe').count(),0)
+   const before=main.packets.length;await main.go('/trips');await p.getByRole('heading',{name:'Мои путешествия',exact:true}).waitFor();assert.equal(main.packets.length,before)
   })
   const declined=await setup();const d=declined.page
   await check('initial refusal blocks analytics and later acceptance does not replay past operations',async()=>{
    await d.getByRole('button',{name:'Без аналитики',exact:true}).click();await declined.go('/trips/new');await d.getByLabel(/Название/).fill('Before consent fixture');await d.getByRole('button',{name:'Создать поездку',exact:true}).click();await d.waitForURL(/#\/trips\/[a-f0-9-]+$/)
    assert.equal(declined.packets.length,0);assert.equal(await d.locator('iframe').count(),0)
-   await declined.go('/settings');await d.getByRole('button',{name:'Разрешить аналитику',exact:true}).click();await (await declined.readyFrame()).waitForFunction(()=>window.__metrikaCalls?.some(c=>c[1]==='hit'),null,{polling:50});assert.equal((await declined.goals()).length,0)
+   await declined.go('/settings');await d.getByRole('switch',{name:'Яндекс Метрика',exact:true}).check();await (await declined.readyFrame()).waitForFunction(()=>window.__metrikaCalls?.some(c=>c[1]==='hit'),null,{polling:50});assert.equal((await declined.goals()).length,0)
   })
   const unsafe=await setup({consent:'denied'})
   await check('counter refuses to start in an unsandboxed iframe, even with a forged init message',async()=>{

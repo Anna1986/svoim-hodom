@@ -92,7 +92,7 @@ export default function TripForm() {
               return (
                 <button type="button" className={`cover-opt ${draft.cover === '' ? 'cover-opt-active' : ''}`} onClick={() => set('cover', '')}>
                   <img src={auto.src} alt="" style={{ objectPosition: auto.position }} />
-                  <span>✨ Авто: {auto.label}</span>
+                  <span>Авто: {auto.label}</span>
                 </button>
               )
             })()}

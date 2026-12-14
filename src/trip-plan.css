@@ -1,0 +1,105 @@
+/* Route 2.0: existing private plan, Leaflet and calendar, no new routes/data. */
+.trip-plan-page { max-width: 1160px; margin-inline: auto; }
+.plan-workspace .page-header { margin-bottom: 8px; }
+.plan-workspace .title-row { gap: 12px; flex-wrap: wrap; }
+.plan-workspace .title-row .btn { margin-left: auto; }
+.plan-period { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+.plan-view-nav { display: flex; padding: 4px; background: var(--primary-soft); border-radius: 8px; width: fit-content; max-width: 100%; margin-bottom: 20px; }
+.plan-view-nav button { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 6px; background: transparent; padding: 10px 20px; min-height: 44px; color: var(--muted); font-size: 14px; }
+.plan-view-nav button.active { background: var(--surface); color: var(--primary); }
+.plan-day-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 12px; margin-bottom: 12px; scrollbar-width: thin; }
+.plan-day-strip button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-height: 64px; color: var(--text); font-size: 14px; }
+.plan-day-strip button small { font-size: 11px; color: var(--muted); }
+.plan-day-strip button.active { background: var(--primary); border-color: transparent; color: white; }
+.plan-day-strip button.active small { color: white; }
+.plan-map-layout { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(280px,1fr); align-items: start; gap: 20px; }
+.plan-map-surface, .plan-map-stops, .plan-calendar .cal-month, .plan-calendar .cal-details, .plan-list-surface, .plan-undated { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.plan-map-surface { overflow: hidden; }
+.plan-workspace .map-box { height: 480px; min-height: 320px; border: 0; border-radius: 0; background: #e8edf2; }
+.plan-map-caption { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; font-size: 13px; }
+.plan-map-caption small { color: var(--muted); }
+.plan-map-stops { padding: 20px; }
+.plan-list-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.plan-list-heading h2 { font-size: 18px; margin: 0; }
+.plan-map-stops .map-list { margin: 0; gap: 0; }
+.plan-map-stops .map-list li { display: block; padding-block: 12px; border-bottom: 1px solid var(--border); }
+.plan-map-stops .map-list li:last-child { border-bottom: 0; }
+.plan-map-stops .map-list li.is-selected { background: var(--primary-soft); border-radius: 8px; }
+.plan-map-stops .map-item { background: transparent; padding: 8px 0; gap: 8px; align-items: flex-start; width: 100%; border: 0; text-align: left; box-shadow: none; }
+.plan-map-stops .map-item:disabled { opacity: 1; cursor: default; }
+.plan-map-stops .map-item .row-title { font-size: 14px; }
+.plan-map-stops .map-item .row-sub { font-size: 12px; overflow-wrap: anywhere; }
+.plan-map-stops .map-num { background: var(--primary-soft); color: var(--primary); border-radius: 6px; font-size: 12px; min-width: 24px; width: 24px; height: 24px; margin: 0; }
+.plan-map-item-actions { display: flex; gap: 16px; padding-left: 32px; font-size: 12px; }
+.plan-map-item-actions a { display: inline-flex; min-height: 32px; align-items: center; color: var(--primary); }
+.map-pin-wrap .map-pin { width: 32px; height: 32px; border-radius: 8px; background: var(--primary); color: white; font: 600 14px 'Onest',sans-serif; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: none; transform: none; }
+.map-pin-wrap .map-pin.is-selected { background: var(--text); }
+.map-pin-wrap .map-pin::after { display: none; }
+.plan-map-tools { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 20px; flex-wrap: wrap; }
+.plan-map-tools .map-open { margin: 0; flex-wrap: wrap; }
+.plan-map-tools .view-toggle button { min-height: 44px; }
+.plan-map-notice { padding: 12px 16px; background: var(--primary-soft); border-radius: 8px; font-size: 14px; }
+.plan-day-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; font-size: 14px; color: var(--muted); }
+.plan-empty { padding: 28px 16px; text-align: center; }
+.plan-empty > .cabinet-icon { color: var(--muted); }
+.plan-empty h2, .plan-empty h3 { font-size: 18px; margin: 12px 0 8px; }
+.plan-empty p { font-size: 14px; max-width: 42ch; margin-inline: auto; }
+.plan-calendar { display: grid; grid-template-columns: minmax(300px,.95fr) minmax(0,1.05fr); gap: 24px; align-items: start; }
+.plan-calendar .cal-month, .plan-calendar .cal-details { padding: 20px; margin: 0; box-shadow: none; }
+.plan-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
+.plan-month-nav .cal-title { text-transform: capitalize; margin: 0; font-size: 18px; }
+.plan-calendar .cal-grid { gap: 4px; }
+.plan-calendar .cal-day { min-height: 56px; padding: 6px 0; border-radius: 6px; gap: 2px; }
+.plan-calendar .cal-day:disabled { opacity: .4; cursor: default; }
+.plan-calendar .cal-num { border-radius: 6px; }
+.plan-calendar .cal-today .cal-num { box-shadow: inset 0 -2px 0 var(--primary); }
+.plan-calendar .cal-sel { background: var(--primary); color: white; }
+.plan-calendar .cal-sel .cal-num { background: transparent; }
+.plan-calendar .cal-sel .cal-icons { color: white; }
+.plan-calendar-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 20px; font-size: 12px; color: var(--muted); }
+.plan-calendar-legend span { display: flex; align-items: center; gap: 8px; }
+.plan-calendar-legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--primary-soft); }
+.plan-calendar-legend i.is-selected { background: var(--primary); }
+.plan-stay { display: flex; align-items: center; gap: 12px; padding-block: 16px; border-bottom: 1px solid var(--border); }
+.plan-stay strong, .plan-stay small { display: block; }
+.plan-stay small { font-size: 12px; color: var(--muted); }
+.plan-workspace .events { margin: 0; }
+.plan-workspace .event { background: transparent; box-shadow: none; border: 0; border-radius: 0; padding: 16px 0; gap: 12px; border-bottom: 1px solid var(--border); }
+.plan-workspace .event-next { border: 0; border-bottom: 1px solid var(--border); }
+.plan-workspace .event-title { font-size: 14px; }
+.plan-workspace .event-time { color: var(--text); font-size: 20px; }
+.plan-workspace .event-time small { font-size: 12px; color: var(--muted); }
+.plan-workspace .event-label { color: var(--muted); font-size: 12px; }
+.plan-list-surface { padding: 24px; }
+.plan-list-surface > section+section { margin-top: 28px; }
+.plan-list-surface .plan-list-heading a { color: var(--primary); font-size: 14px; }
+.plan-undated { margin-top: 24px; padding: 20px; }
+.plan-undated h2 { font-size: 18px; }
+@media (max-width: 1023px) {
+ .plan-map-layout, .plan-calendar { grid-template-columns: minmax(0,1fr); gap: 16px; }
+ .plan-workspace .title-row { align-items: flex-start; }
+ .plan-workspace .title-row .btn { font-size: 13px; min-height: 40px; padding: 8px 12px; margin-left: 0; }
+ .plan-view-nav { width: 100%; }
+ .plan-view-nav button { flex: 1; padding-inline: 8px; font-size: 13px; }
+ .plan-workspace .map-box { height: 340px; }
+ .plan-map-caption { flex-direction: column; gap: 4px; }
+ .plan-map-stops, .plan-calendar .cal-month, .plan-calendar .cal-details, .plan-list-surface { padding: 16px; }
+ .plan-map-stops .map-item .cabinet-icon { display: none; }
+ .plan-calendar .cal-grid { gap: 2px; }
+ .plan-calendar .cal-day { min-height: 48px; }
+ .plan-month-nav .cal-title { font-size: 16px; }
+ .plan-calendar .cal-details .plan-list-heading { align-items: flex-start; flex-wrap: wrap; }
+ .plan-list-heading h2 { font-size: 16px; }
+}
+
+/* Stage 6 refinements accepted with the map/calendar review. */
+.plan-map-column { min-width: 0; }
+.plan-map-column .plan-map-tools { margin-top: 12px; }
+.plan-calendar .event-time { padding-left: 8px; }
+@media (max-width: 767px) {
+ .plan-calendar .cal-month { padding-block: 12px; }
+ .plan-calendar .plan-month-nav { margin-bottom: 12px; }
+ .plan-calendar .cal-day { min-height: 44px; padding-block: 4px; }
+ .plan-calendar .plan-calendar-legend { margin-top: 12px; }
+ .plan-calendar .cal-details .event { padding-block: 12px; }
+}

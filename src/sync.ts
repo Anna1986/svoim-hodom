@@ -9,6 +9,7 @@ import { pendingRegistration, confirmedRegistration } from './analytics'
  * Если у записи есть неотправленное локальное изменение, побеждает локальное.
  */
 import { nameProblem } from './profile'
+import {ACCOUNT_DATA_CONFLICT,bindLocalAccount,localAccountOwners} from './syncIdentity'
 import Dexie, { type Table, type Transaction } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { db, type Attachment } from './db'
@@ -418,9 +419,15 @@ function humanError(e: unknown): string {
   return msg
 }
 
+function acceptLocalAccount(uid:string):boolean{
+  try{return bindLocalAccount(localStorage,uid)}catch{return false}
+}
+
 export async function signIn(email: string, password: string): Promise<string> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
-  return error ? humanError(error) : ''
+  const { data,error } = await supabase.auth.signInWithPassword({ email, password })
+  if(error)return humanError(error)
+  if(data.user&&!acceptLocalAccount(data.user.id)){await supabase.auth.signOut({scope:'local'});return ACCOUNT_DATA_CONFLICT}
+  return ''
 }
 
 /** Проверка надёжности пароля (защита от утёкших паролей в Supabase — только на платном тарифе). */
@@ -437,6 +444,7 @@ export async function signUp(email: string, password: string, name: string): Pro
   if (invalidName) return { error: invalidName, needsConfirm: false }
   const weak = passwordProblem(password)
   if (weak) return { error: weak, needsConfirm: false }
+  try{if(localAccountOwners(localStorage).length)return {error:ACCOUNT_DATA_CONFLICT,needsConfirm:false}}catch{return {error:ACCOUNT_DATA_CONFLICT,needsConfirm:false}}
   const { data, error } = await supabase.auth.signUp({
     email, password,
     options: { emailRedirectTo: location.href.split('#')[0], data: { name: name.trim() } },
@@ -490,12 +498,18 @@ export function initSync() {
   started = true
   setState({ pending: Object.keys(readOutbox()).length })
 
-  supabase.auth.onAuthStateChange((_event, session) => {
-    const u = session?.user
-    const prev = state.user?.id
-    if (u) confirmedRegistration(u.id, !!u.email_confirmed_at)
-    setState({ ready: true, user: u ? { id: u.id, email: u.email ?? '', name: prev === u.id ? state.user!.name : String(u.user_metadata?.name ?? '') } : null })
-    if (u && u.id !== prev) scheduleSync(0)
+  let authGeneration=0
+  supabase.auth.onAuthStateChange((_event,session)=>{
+    const generation=++authGeneration,u=session?.user,prev=state.user?.id
+    // Bind before publishing the identity or scheduling any asynchronous sync.
+    if(u&&!acceptLocalAccount(u.id)){
+      setState({ready:true,user:null,error:ACCOUNT_DATA_CONFLICT})
+      setTimeout(()=>{if(generation===authGeneration)void supabase.auth.signOut({scope:'local'})},0)
+      return
+    }
+    if(u)confirmedRegistration(u.id,!!u.email_confirmed_at)
+    setState({ready:true,user:u?{id:u.id,email:u.email??'',name:prev===u.id?state.user!.name:String(u.user_metadata?.name??'')}:null,...(u&&state.error===ACCOUNT_DATA_CONFLICT?{error:''}:{})})
+    if(u&&u.id!==prev)scheduleSync(0)
   })
 
   window.addEventListener('online', () => scheduleSync(0))

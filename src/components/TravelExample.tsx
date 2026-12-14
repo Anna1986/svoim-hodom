@@ -4,8 +4,8 @@ import { IconCalendar, IconCompass } from './navigationIcons'
 export function TravelExample() {
   return <figure className="route-product">
     <article className="route-trip-example" aria-label="Пример путешествия в Лиссабон">
-      <img src="./images/lisbon-alfama.jpg" width="960" height="641"
-        alt="Крыши Алфамы, церкви и река Тежу в Лиссабоне" fetchPriority="high" />
+      <img src="./images/lisbon-alfama-pencil.jpg" width="960" height="641"
+        alt="Карандашная иллюстрация Лиссабона: крыши Алфамы, церкви и река Тежу" fetchPriority="high" />
       <header className="route-example-heading">
         <h2>Неделя в Лиссабоне</h2>
         <p><IconCalendar size={20}/><span>12–18 июня 2027</span></p>

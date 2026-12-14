@@ -27,7 +27,7 @@ let passed=0
    assert.deepEqual(await p.locator('.route-nav-label').allTextContents(),labels)
    assert.equal(await p.locator('h1').innerText(),'Планируйте путешествия своим ходом')
    const photo=p.locator('.route-trip-example img');await photo.evaluate(img=>img.decode())
-   assert.equal(await photo.getAttribute('src'),'./images/lisbon-alfama.jpg')
+   assert.equal(await photo.getAttribute('src'),'./images/lisbon-alfama-pencil.jpg')
    assert.equal(await p.getByRole('heading',{name:'Неделя в Лиссабоне',exact:true}).count(),1)
    assert.equal(await p.locator('.route-example-event-title').innerText(),'Прогулка по Алфаме')
    assert.equal(await p.locator('.route-example-heading').getByText('12–18 июня 2027',{exact:true}).count(),1)

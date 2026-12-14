@@ -9,3 +9,13 @@ Retrieved: 2026-12-12
 Changes: Wikimedia-generated 960-pixel thumbnail; cropped for display using CSS.
 The locally saved JPEG has not otherwise been edited. Photo depicts a destination,
 not an application user's journey. Preview trip/event details are illustrative only.
+
+Homepage illustration: Lisbon / Alfama, colored-pencil interpretation.
+Local file: lisbon-alfama-pencil.jpg
+Created: 2026-12-14 for «Своим ходом» using image_gen.
+Source composition: the Lisbon photograph credited above, by Jakub Hałun.
+Changes: AI-assisted colored-pencil redrawing of the original cityscape,
+including sky, roofs, churches and river. Exported as a web JPEG.
+The illustration is an artistic interpretation, not a photograph.
+Adaptation distributed under CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/

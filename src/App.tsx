@@ -78,9 +78,9 @@ export default function App() {
           <Route path="/trips/:id/budget" element={<TripBudget />} />
           <Route path="/trips/:id/edit" element={<TripForm />} />
           <Route path="/trips/:id/add" element={<AddItem />} />
-          <Route path="/trips/:id/items/new" element={<ItemForm />} />
-          <Route path="/items/:itemId" element={<ItemView />} />
-          <Route path="/items/:itemId/edit" element={<ItemForm />} />
+          <Route path="/trips/:id/items/new" element={<ItemForm key={pathname} />} />
+          <Route path="/items/:itemId" element={<ItemView key={pathname} />} />
+          <Route path="/items/:itemId/edit" element={<ItemForm key={pathname} />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/trash" element={<Trash />} />
           <Route path="/reset-password" element={<ResetPassword />} />

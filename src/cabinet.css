@@ -40,7 +40,7 @@
 .route-account .sync-compact.sync-error { color: var(--danger); }
 .cabinet-overview-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 24px; }
 .cabinet-overview-toolbar > a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; }
-.cabinet-overview-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.cabinet-overview-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; align-items: center; gap: 8px; }
 .cabinet-overview-toolbar .btn { font-size: 14px; padding: 8px 12px; }
 .cabinet-trip-header { display: grid; grid-template-columns: minmax(0,1fr) 96px; gap: 16px; align-items: center; margin-bottom: 24px; }
 .cabinet-trip-header > div { grid-column: 1; grid-row: 1; min-width: 0; }

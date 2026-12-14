@@ -16,7 +16,7 @@ export function TripPlanWorkspace({trip,items,byDay,view,onView,canEdit,renderDa
  const choose=(day:string)=>setChosen(day)
  const root=`/trips/${trip.id}`
  return <div className="plan-workspace">
-  <PageHeader title={view==='map'?'Карта путешествия':view==='calendar'?'Календарь путешествия':'План путешествия'} back={root} backLabel={`← ${trip.title}`}>{canEdit&&<Link className="btn btn-primary" to={root+'/add'}><CabinetIcon name="plus" size={18}/>Добавить событие</Link>}</PageHeader>
+  <PageHeader title={view==='map'?'Карта путешествия':view==='calendar'?'Календарь путешествия':'План путешествия'} back={root} backLabel={`← ${trip.title}`}>{canEdit&&<Link className="btn btn-primary" to={root+'/add'+(view==='calendar'||chosen!=='all'?'?date='+selected:'')}><CabinetIcon name="plus" size={18}/>Добавить событие</Link>}</PageHeader>
   <p className="plan-period">{formatRangeShort(trip.startDate,trip.endDate)||'Даты поездки пока не указаны'}</p>
   <nav className="plan-view-nav" aria-label="Вид плана">{([['list','route','По дням'],['map','map','Карта'],['calendar','calendar','Календарь']] as const).map(([v,icon,label])=><button key={v} className={view===v?'active':''} aria-pressed={view===v} onClick={()=>onView(v)}><CabinetIcon name={icon} size={20}/>{label}</button>)}</nav>
   {view!=='list'&&<div className="plan-day-strip" aria-label="Дни путешествия">

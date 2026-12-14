@@ -1,4 +1,5 @@
 /** Official Tabler outline icons, MIT (public/licenses/tabler-icons.txt); stroke aligned to 1.8px. */
+import pencil from '../assets/cabinet-icons/pencil.svg'
 import plane from '../assets/cabinet-icons/plane.svg'
 import train from '../assets/cabinet-icons/train.svg'
 import bed from '../assets/cabinet-icons/bed.svg'
@@ -21,7 +22,7 @@ import plus from '../assets/cabinet-icons/plus.svg'
 import photo from '../assets/cabinet-icons/photo.svg'
 import download from '../assets/cabinet-icons/download.svg'
 import trash from '../assets/cabinet-icons/trash.svg'
-const icons = {'photo':photo,'download':download,'trash':trash,'sun':sun,'clock':clock,'map-pin':map_pin,'share':share,'plus':plus,'plane':plane,'train':train,'bed':bed,'car':car,'ticket':ticket,'file-text':file_text,'shield':shield,'route':route,'users':users,'map':map,'wallet':wallet,'backpack':backpack,'calendar':calendar,'dots':dots}
+const icons = {'pencil':pencil,'photo':photo,'download':download,'trash':trash,'sun':sun,'clock':clock,'map-pin':map_pin,'share':share,'plus':plus,'plane':plane,'train':train,'bed':bed,'car':car,'ticket':ticket,'file-text':file_text,'shield':shield,'route':route,'users':users,'map':map,'wallet':wallet,'backpack':backpack,'calendar':calendar,'dots':dots}
 export type CabinetIconName = keyof typeof icons
 export function CabinetIcon({name,size=24}: {name:CabinetIconName;size?:number}) {
   return <span className="cabinet-icon" data-icon={name} aria-hidden="true" style={{width:size,height:size,maskImage:`url("${icons[name]}")`,WebkitMaskImage:`url("${icons[name]}")`}}/>

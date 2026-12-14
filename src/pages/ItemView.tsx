@@ -58,7 +58,9 @@ export default function ItemView() {
 
   return (
     <div className="booking-page booking-detail">
-      <PageHeader title={item.title} back={tripBack} backLabel={`← ${trip?.title ?? 'Поездка'}`} />
+      <PageHeader title={item.title} back={tripBack} backLabel={`← ${trip?.title ?? 'Поездка'}`}>
+        {access.canEdit&&<Link to={`/items/${item.id}/edit`} className="btn"><CabinetIcon name="pencil" size={18}/>Редактировать</Link>}
+      </PageHeader>
       <div className="booking-kind"><CabinetIcon name={bookingIcons[item.category]} size={24}/>{eventTypeOf(item)?.label||cfg.one}</div>
       <section className="booking-card" aria-label="Основная информация"><BookingSummary key={item.id} item={item}/><BookingFiles key={item.id} item={item}/></section>
       <details className="booking-detail-more"><summary>Подробнее</summary>
@@ -102,7 +104,6 @@ export default function ItemView() {
 
       {access.canEdit && (
         <div className="form-actions">
-          <Link to={`/items/${item.id}/edit`} className="btn btn-primary">Редактировать</Link>
           <button className="btn btn-danger" onClick={remove}>Удалить</button>
         </div>
       )}

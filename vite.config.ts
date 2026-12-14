@@ -69,7 +69,7 @@ function serviceWorker(): Plugin {
       // OCR downloads its larger assets on first use and the worker then caches them.
       const ocrAsset = /(?:tesseract-core-lstm|^ocr-languages\/)/
       const files = ['./', ...Object.keys(bundle).filter((f) => f !== 'sw.js' && !ocrAsset.test(f)).map((f) => './' + f)]
-      const publicFiles = ['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'images/lisbon-alfama.jpg', 'images/ATTRIBUTION.txt', 'fonts/OFL.txt', 'images/destinations/ATTRIBUTION.txt', 'licenses/tabler-icons.txt', ...destinationPhotos.map(p=>p.path)].map((f) => './' + f)
+      const publicFiles = ['consent-bootstrap.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'images/lisbon-alfama.jpg', 'images/ATTRIBUTION.txt', 'fonts/OFL.txt', 'images/destinations/ATTRIBUTION.txt', 'licenses/tabler-icons.txt', ...destinationPhotos.map(p=>p.path)].map((f) => './' + f)
       const version = Date.now().toString(36)
       const source = readFileSync('sw-template.js', 'utf-8')
         .replace('__VERSION__', version)

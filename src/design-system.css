@@ -178,3 +178,19 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .btn.btn-danger { color: var(--danger); background: var(--surface); border: 1px solid var(--border); }
 .route-main .welcome { justify-items: stretch; }
 .route-hero, .route-home-footer { width: 100%; }
+
+/* Compact, labelled controls: native inputs retain keyboard and screen-reader access. */
+.analytics-settings { max-width: 640px; }
+.analytics-settings p { margin: 8px 0; }
+.analytics-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.analytics-toggle input { appearance: none; flex: 0 0 40px; width: 40px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--muted); cursor: pointer; }
+.analytics-toggle input::before { content: ''; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: white; }
+.analytics-toggle input:checked { background: var(--primary); }
+.analytics-toggle input:checked::before { transform: translateX(16px); }
+.analytics-toggle input:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.event-multiday { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px; }
+.event-multiday input { width: 20px; height: 20px; padding: 0; accent-color: var(--primary); }
+html[data-analytics-consent="remembered"] [data-prerender] .analytics-consent { display: none; }
+
+/* WebKit otherwise keeps the currency select's intrinsic width on 320px screens. */
+.item-form .field select { min-width: 0; max-width: 100%; }

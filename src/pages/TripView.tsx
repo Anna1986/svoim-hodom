@@ -173,7 +173,7 @@ export default function TripView() {
       </div>}
       {trip.planningOrderId && <Link className="banner" to={`${access.shared?'/planning':'/admin/orders'}/${trip.planningOrderId}`}>{trip.planningDraft?'Черновик заказа · вернуться к заявке и передаче':'Путешествие по заявке · открыть заявку'}</Link>}
       {membersOpen && <MembersSheet tripId={trip.id} title={trip.title} access={access} onClose={() => setMembersOpen(false)} />}
-      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} actions={<TripActions tripId={trip.id} access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:bookingFolder?<>
+      {overview?<TripOverview trip={trip} items={items} access={access} onMembers={()=>setMembersOpen(true)} actions={<TripActions access={access} leaving={leaving} onRemove={()=>void remove()} onLeave={()=>void leave()}/>}/>:bookingFolder?<>
         <PageHeader title={CATEGORIES[folder!].label} back={`/trips/${trip.id}`} backLabel={`← ${trip.title}`}>{access.canEdit&&<Link className="btn btn-primary booking-add-top" to={addLink}>Добавить {CATEGORIES[folder!].add}</Link>}</PageHeader>
         <p className="booking-trip-dates">{formatRangeShort(trip.startDate,trip.endDate)}</p>
         <nav className="booking-category-nav" aria-label="Категории билетов и бронирований">{CATEGORY_ORDER.filter(c=>c!=='route').map(c=><Link key={c} ref={folder===c?selectedCategory:undefined} to={`/trips/${trip.id}?folder=${c}`} aria-current={folder===c?'page':undefined}><CabinetIcon name={bookingIcons[c]} size={18}/>{CATEGORIES[c].label}<span>{items.filter(i=>i.category===c).length}</span></Link>)}</nav>

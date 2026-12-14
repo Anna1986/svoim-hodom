@@ -180,7 +180,7 @@ export default function MyDay() {
     {highlight ? <NextEvent key={highlight.event.key} {...highlight} trip={trip} selected={selected} today={today} now={now} online={online} files={fileList(highlight.event.item.id)} onChoose={() => setFileOwner(highlight.event.item.id)} />
       : events.length > 0 && <p className="day-notice">{selected < today ? 'Этот день уже прошёл. В плане сохранено расписание.' : 'Все события с известным временем на сегодня уже прошли.'} Это не отметка о выполнении.</p>}
     {!!conflicts.length && <aside className="day-conflicts" aria-label="Пересечения событий"><strong>События пересекаются по времени</strong><ul>{conflicts.map(([a, b]) => <li key={`${a.key}/${b.key}`}>{a.item.title} · {b.item.title}</li>)}</ul></aside>}
-    <section aria-label="Хронологический план"><div className="day-plan-heading"><h2 className="day-section-title">План дня</h2>{access.canEdit&&<Link className="btn btn-soft" to={`/trips/${trip.id}/add`}><CabinetIcon name="plus" size={20}/>Добавить событие</Link>}</div>
+    <section aria-label="Хронологический план"><div className="day-plan-heading"><h2 className="day-section-title">План дня</h2>{access.canEdit&&<Link className="btn btn-soft" to={`/trips/${trip.id}/add?date=${selected}`}><CabinetIcon name="plus" size={20}/>Добавить событие</Link>}</div>
       {!events.length && <div className="day-empty"><CabinetIcon name="sun" size={32}/><h3>День без спешки</h3><p>На выбранный день ничего не запланировано.</p><Link className="btn" to={`/trips/${trip.id}?tab=plan`}>План поездки</Link></div>}
       {timed.length > 0 && <ul className="events day-events">{timed.map(renderEvent)}</ul>}
     </section>

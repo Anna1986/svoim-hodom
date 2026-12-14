@@ -1,7 +1,7 @@
 import { reachGoalOnce } from '../analytics'
 import { itemGoal } from '../analyticsPolicy'
 import { TimeZoneField } from '../components/TimeZoneField'
-import { validTimeZone } from '../day'
+import { validDate, validTimeZone } from '../day'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTripAccess } from '../members'
@@ -34,7 +34,8 @@ export default function ItemForm() {
   const navigate = useNavigate()
   const initialCat = (params.get('category') as Category) in CATEGORIES ? (params.get('category') as Category) : 'other'
 
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(initialCat))
+  const [draft, setDraft] = useState<Draft>(() => ({...emptyDraft(initialCat),startDate:validDate(params.get('date') || '') ? params.get('date')! : ''}))
+  const [multiDay, setMultiDay] = useState(false)
   const [tripId, setTripId] = useState(tripIdParam ?? '')
   const access = useTripAccess(tripId || undefined)
   const tripOfItem = useLiveQuery(async () => (tripId ? (await db.trips.get(tripId)) ?? null : null), [tripId])
@@ -66,6 +67,7 @@ export default function ItemForm() {
       if (k === 'placeTo') next.placeToLL = undefined
       filled.push((label[k] || FIELD_NAMES[k]).toLowerCase())
     }
+    if(next.startDate && next.endDate && next.endDate !== next.startDate)setMultiDay(true)
     setDraft(next)
     setImportNote(
       filled.length
@@ -88,6 +90,7 @@ export default function ItemForm() {
       if (!it) return navigate('/trips', { replace: true })
       const { id: _i, tripId: t, createdAt: _c, updatedAt: _u, ...rest } = it
       setDraft(rest)
+      setMultiDay(!!rest.startDate && !!rest.endDate && rest.startDate !== rest.endDate)
       setPrice(priceInput(it.ticketPrice))
       setCurrency(it.ticketPrice && isCurrency(it.ticketPrice.currency) ? it.ticketPrice.currency : 'RUB')
       setTripId(t)
@@ -97,6 +100,8 @@ export default function ItemForm() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { setDraft((d) => ({ ...d, [k]: v })); setError('') }
   const cfg = CATEGORIES[draft.category]
+  const singleEvent = draft.category === 'voucher'
+  const effectiveEndDate = singleEvent && !multiDay ? draft.startDate : draft.endDate
   // у билетов — вокзалы и аэропорты, их ищем по своей таблице; у остального — поиск места по карте
   const mapSearch = draft.category !== 'flight' && draft.category !== 'transport'
 
@@ -104,7 +109,7 @@ export default function ItemForm() {
     e.preventDefault()
     const title = draft.title.trim()
     if (!title) return setError('Введите название')
-    if (draft.startDate && draft.endDate && draft.endDate < draft.startDate)
+    if (draft.startDate && effectiveEndDate && effectiveEndDate < draft.startDate)
       return setError(`«${cfg.end}» не может быть раньше, чем «${cfg.start}»`)
     let ticketPrice: TicketPrice | undefined
     try { ticketPrice = parseTicketPrice(price, currency) }
@@ -120,7 +125,7 @@ export default function ItemForm() {
       placeLL: cfg.place && draft.place.trim() ? draft.placeLL : undefined,
       placeToLL: cfg.placeTo && draft.placeTo.trim() ? draft.placeToLL : undefined,
       startTime: cfg.withTime ? draft.startTime : '',
-      endDate: cfg.end ? draft.endDate : '',
+      endDate: cfg.end ? effectiveEndDate : '',
       endTime: cfg.end && cfg.withTime ? draft.endTime : '',
       bookingRef: cfg.ref ? draft.bookingRef.trim() : '',
       eventType: draft.category === 'voucher' ? draft.eventType : undefined,
@@ -156,7 +161,7 @@ export default function ItemForm() {
   return (
     <>
       <PageHeader title={itemId ? 'Редактировать' : fromBudget ? 'Новый расход' : <span className="title-with-icon"><CatIcon c={draft.category} size={44} /> {cfg.one}</span>} back={back} />
-      <form className="form" onSubmit={onSubmit} noValidate>
+      <form className="form item-form" onSubmit={onSubmit} noValidate>
         {!['visa', 'insurance', 'route'].includes(draft.category) && (
           <TicketImport onResult={(r) => applyImport(r, !!itemId)} />
         )}
@@ -214,7 +219,7 @@ export default function ItemForm() {
 
         <div className="field-row">
           <label className="field">
-            <span>{cfg.start}</span>
+            <span>{singleEvent ? 'Дата' : cfg.start}</span>
             <input type="date" value={draft.startDate} onChange={(e) => set('startDate', e.target.value)} />
           </label>
           {cfg.withTime && (
@@ -225,15 +230,16 @@ export default function ItemForm() {
           )}
         </div>
 
+        {singleEvent && <label className="event-multiday"><input type="checkbox" checked={multiDay} onChange={e=>setMultiDay(e.target.checked)}/>Многодневное событие</label>}
         {cfg.end && (
           <div className="field-row">
-            <label className="field">
-              <span>{cfg.end}</span>
+            {(!singleEvent || multiDay) && <label className="field">
+              <span>{singleEvent ? 'Дата окончания' : cfg.end}</span>
               <input type="date" value={draft.endDate} min={draft.startDate || undefined} onChange={(e) => set('endDate', e.target.value)} />
-            </label>
+            </label>}
             {cfg.withTime && (
               <label className="field field-time">
-                <span>Время</span>
+                <span>{singleEvent ? 'Время окончания (необязательно)' : 'Время'}</span>
                 <input type="time" value={draft.endTime} onChange={(e) => set('endTime', e.target.value)} />
               </label>
             )}
@@ -265,7 +271,7 @@ export default function ItemForm() {
             <label className="field">
               <span>Валюта</span>
               <select aria-label="Валюта" value={currency} onChange={(e) => { setCurrency(e.target.value as Currency); setError('') }}>
-                {Object.entries(CURRENCIES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                {Object.entries(CURRENCIES).map(([code, label]) => <option key={code} value={code} title={label}>{code}</option>)}
               </select>
             </label>
           </div>

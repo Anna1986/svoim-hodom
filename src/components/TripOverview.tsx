@@ -19,7 +19,7 @@ export function TripOverview({trip,items,access,onMembers,actions}: {trip:Trip;i
   const root=`/trips/${trip.id}`
   return <div className="cabinet-overview">
     <div className="cabinet-overview-toolbar"><Link to="/trips" className="link"><IconBack size={18}/>Мои путешествия</Link>
-      <div className="cabinet-overview-actions">{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={onMembers}>Пригласить попутчика</button>}{actions}</div></div>
+      <div className="cabinet-overview-actions">{!access.shared&&!trip.planningDraft&&<button className="btn" onClick={onMembers}>Пригласить попутчика</button>}{access.canEdit&&<Link className="btn" to={root+'/edit'}><CabinetIcon name="pencil" size={18}/>Изменить</Link>}{actions}</div></div>
     <header className="cabinet-trip-header">
       <div><h1>{trip.title}</h1>{trip.destination&&<p className="cabinet-trip-destination">{trip.destination}</p>}
         <p className="cabinet-dates"><IconCalendar size={20}/>{formatRangeShort(trip.startDate,trip.endDate)||'Даты пока не указаны'}</p>

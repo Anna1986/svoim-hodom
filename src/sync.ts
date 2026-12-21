@@ -16,22 +16,14 @@ import { db, type Attachment } from './db'
 import { readForeign, readShared, writeForeign, writeShared, type SharedMap } from './access'
 import { appRootUrl, FILES_BUCKET, supabase } from './supabase'
 
-type Kind = 'trip' | 'item' | 'doc' | 'attachment'
+import type { Kind, Row } from './syncBackend'
+import { createSupabaseSync } from './supabaseSync'
+
+const backend = createSupabaseSync(supabase, FILES_BUCKET)
 const KINDS: Kind[] = ['trip', 'item', 'doc', 'attachment']
 const TABLES = { trip: db.trips, item: db.items, doc: db.docs, attachment: db.attachments } as const
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const table = (k: Kind) => TABLES[k] as unknown as Table<any, string>
-
-interface Row {
-  user_id: string
-  trip_id: string | null
-  id: string
-  kind: Kind
-  data: Record<string, unknown>
-  updated_at: number
-  deleted: boolean
-  server_updated_at: string
-}
 
 /* ---------------- Состояние для интерфейса ---------------- */
 
@@ -165,11 +157,10 @@ function readFetch(uid: string): string[] {
 
 /** Узнаём, в каких чужих поездках мы участвуем; потерянные убираем с устройства, новые — ставим на загрузку. */
 async function refreshMemberships(uid: string) {
-  const { data, error } = await supabase.from('trip_members').select('owner_id, trip_id, role').eq('user_id', uid)
-  if (error) throw error
+  const memberships = await backend.memberships(uid)
   const prev = readShared(uid)
   const next: SharedMap = {}
-  for (const m of (data ?? []) as { owner_id: string; trip_id: string; role: 'editor' | 'viewer' }[]) {
+  for (const m of memberships) {
     next[m.trip_id] = { owner: m.owner_id, role: m.role }
   }
   for (const tripId of Object.keys(prev)) if (!next[tripId]) await purgeTrip(uid, tripId)
@@ -208,10 +199,7 @@ async function fetchJoined(uid: string) {
     const sh = readShared(uid)[tripId]
     if (sh) {
       for (let from = 0; ; from += PAGE) {
-        const { data, error } = await supabase.from('records').select(COLS)
-          .eq('user_id', sh.owner).eq('trip_id', tripId).order('id').range(from, from + PAGE - 1)
-        if (error) throw error
-        const rows = (data ?? []) as Row[]
+        const rows = await backend.joined(sh.owner, tripId, from, PAGE)
         await receive(uid, rows)
         if (rows.length < PAGE) break
       }
@@ -265,31 +253,26 @@ async function push(uid: string) {
         }
         const upload = async () => {
           if (!file) return
-          const up = await supabase.storage.from(FILES_BUCKET).upload(path, file, { upsert: true, contentType: file.type })
-          if (up.error) throw up.error
+          await backend.upload(path, file)
         }
         const updated_at = data.updatedAt ?? data.createdAt ?? Date.now()
         if (sh && kind === 'trip') {
           // чужую поездку можно только изменить (не создать и не удалить)
-          const { error } = await supabase.from('records').update({ data, updated_at }).eq('user_id', owner).eq('id', id)
-          if (error) throw error
+          await backend.updateExisting(owner, id, { data, updated_at })
         } else {
           // свой файл — сначала файл, потом запись; чужой — наоборот: право на файл появляется вместе с записью
           if (!sh) await upload()
-          const { error } = await supabase.from('records').upsert({ user_id: owner, id, kind, data, deleted: false, updated_at, trip_id: tripId })
-          if (error) throw error
+          await backend.upsert({ user_id: owner, id, kind, data, deleted: false, updated_at, trip_id: tripId })
           if (sh) await upload()
         }
         if (sh && tripId) foreign[id] = tripId
       } else {
-        if (kind === 'attachment') await supabase.storage.from(FILES_BUCKET).remove([path])
+        if (kind === 'attachment') await backend.remove(path)
         if (sh) {
-          const { error } = await supabase.from('records').update({ data: {}, deleted: true, updated_at: Date.now() }).eq('user_id', owner).eq('id', id)
-          if (error) throw error
+          await backend.updateExisting(owner, id, { data: {}, deleted: true, updated_at: Date.now() })
           delete foreign[id]
         } else {
-          const { error } = await supabase.from('records').upsert({ user_id: uid, id, kind, data: {}, deleted: true, updated_at: Date.now() })
-          if (error) throw error
+          await backend.upsert({ user_id: uid, id, kind, data: {}, deleted: true, updated_at: Date.now() })
         }
       }
       dequeue(id, v)
@@ -305,7 +288,7 @@ async function push(uid: string) {
 /* ---------------- Получение ---------------- */
 
 const PAGE = 500
-const COLS = 'user_id, trip_id, id, kind, data, updated_at, deleted, server_updated_at'
+
 const RETRY = 'sync:retry'
 
 function readRetry(): string[] {
@@ -313,11 +296,6 @@ function readRetry(): string[] {
 }
 function writeRetry(ids: string[]) {
   localStorage.setItem(RETRY, JSON.stringify([...new Set(ids)]))
-}
-
-async function download(owner: string, id: string): Promise<Blob | null> {
-  const { data, error } = await supabase.storage.from(FILES_BUCKET).download(`${owner}/${id}`)
-  return error ? null : data
 }
 
 async function applyRows(uid: string, rows: Row[], blobs: Map<string, Blob>) {
@@ -362,7 +340,7 @@ async function receive(uid: string, rows: Row[]) {
     if (r.kind !== 'attachment' || r.deleted) continue
     const have = await db.attachments.get(r.id)
     if (have) { blobs.set(r.id, have.blob); continue }
-    const blob = await download(r.user_id, r.id)
+    const blob = await backend.download(r.user_id, r.id)
     if (blob) blobs.set(r.id, blob)
     else failed.push(r.id)
   }
@@ -374,14 +352,7 @@ async function pull(uid: string) {
   const cursorKey = `sync:cursor:${uid}`
   for (;;) {
     const cursor = localStorage.getItem(cursorKey) || '1970-01-01T00:00:00Z'
-    const { data, error } = await supabase
-      .from('records')
-      .select(COLS)
-      .gt('server_updated_at', cursor)
-      .order('server_updated_at', { ascending: true })
-      .limit(PAGE)
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
+    const rows = await backend.changes(cursor, PAGE)
     if (!rows.length) return
     await receive(uid, rows)
     localStorage.setItem(cursorKey, rows[rows.length - 1].server_updated_at)
@@ -395,10 +366,9 @@ async function retryDownloads(uid: string) {
   if (!ids.length) return
   const left: string[] = []
   for (const id of ids) {
-    const { data } = await supabase.from('records').select(COLS).eq('id', id).limit(1)
-    const row = ((data ?? []) as Row[])[0]
+    const row = await backend.findRecord(id)
     if (!row || row.deleted) continue
-    const blob = await download(row.user_id, id)
+    const blob = await backend.download(row.user_id, id)
     if (blob) await applyRows(uid, [row], new Map([[id, blob]]))
     else left.push(id)
   }
@@ -462,8 +432,8 @@ export async function updateName(name: string): Promise<string> {
   const user = state.user
   if (!user) return 'Войдите в аккаунт'
   try {
-    const { data, error } = await supabase.from('profiles').update({ name }).eq('user_id', user.id).select('name').single()
-    if (error || !data) return 'Не получилось сохранить имя. Попробуйте ещё раз.'
+    const data = await backend.rename(user.id, name)
+    if (!data) return 'Не получилось сохранить имя. Попробуйте ещё раз.'
     if (state.user?.id === user.id) setState({ user: { ...state.user, name: data.name } })
     // Compatibility for cached sessions and older app versions. The profile is
     // already saved; failure here must not report a successful save as failed.
@@ -476,8 +446,8 @@ export async function updateName(name: string): Promise<string> {
  * must never interrupt trip synchronisation or access to existing local trips. */
 async function refreshProfile(uid: string) {
   try {
-    const { data, error } = await supabase.from('profiles').select('name').eq('user_id', uid).maybeSingle()
-    if (!error && data && state.user?.id === uid) {
+    const data = await backend.profile(uid)
+    if (data && state.user?.id === uid) {
       setState({ user: { ...state.user, name: data.name ?? '' } })
     }
   } catch { /* retain cached auth name offline */ }

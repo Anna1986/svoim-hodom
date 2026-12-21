@@ -1,0 +1,253 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHandler } from '../server/yandex/handler.mjs'
+import { transactional } from '../server/yandex/store.mjs'
+import { digest } from '../server/yandex/sync.mjs'
+import { postbox } from '../server/yandex/postbox.mjs'
+
+const bearer = actor => actor.padEnd(43, '_')
+function setup() {
+  const values = new Map()
+  const key = (scope, row) => scope + ':' + row
+  const put = (scope, row, data) => values.set(key(scope, row), data)
+  const store = transactional(run => run({
+    get: (scope, row) => values.get(key(scope, row)),
+    range(scope, cursor, count) {
+      return [...values].filter(([k]) => k.startsWith(scope + ':') && k > key(scope, cursor))
+        .map(([k, v]) => [k.slice(scope.length + 1), v]).sort(([a],[b]) => a.localeCompare(b)).slice(0, count)
+    },
+    write: (scope, row, value) => value === undefined ? values.delete(key(scope, row)) : put(scope, row, value),
+  }))
+  for (const actor of ['alice', 'bob', 'eve']) {
+    put('accounts', actor, { uid: actor, generation: 1 })
+    put('sessions', digest(bearer(actor)), { until: 999999999, account: actor, generation: 1 })
+  }
+  let now = 100000
+  const mail = []
+  const handler = createHandler(store, {
+    clock: () => now, limit: async () => true, deliver: async message => mail.push(message),
+  })
+  async function call(route, data, token) {
+    const res = await handler({
+      httpMethod: 'POST', path: '/v1/' + route, headers: { authorization: 'Bearer ' + token },
+      body: Buffer.from(JSON.stringify(data)).toString('base64'), isBase64Encoded: true,
+    })
+    return { status: res.statusCode, ...JSON.parse(res.body) }
+  }
+  const sync = (actor, operations = [], cursor = 0, other = {}) =>
+    call('sync', { tripId: 'trip1', cursor, operations, ...other }, bearer(actor))
+  return { sync, call, store, mail, put, advance: ms => { now += ms } }
+}
+
+const trip = { id: 'trip1', kind: 'trip', key: 'create', base: 0, deleted: false, data: { id: 'trip1', title: 'Test' } }
+const item = id => ({ id, kind: 'item', key: id, base: 0, deleted: false, data: { id, tripId: 'trip1' } })
+
+test('authenticated session determines owner, not user-supplied identity', async () => {
+  const { sync } = setup()
+  assert.equal((await sync('unknown', [trip])).status, 401)
+  const result = await sync('alice', [trip], 0, { owner: 'eve' })
+  assert.equal(result.owner, 'alice')
+  assert.equal(result.cursor, 1)
+  assert.equal((await sync('eve', [], 0, { actor: 'alice', role: 'owner' })).status, 403)
+})
+
+test('replay after lost response returns the same receipt and no extra changes', async () => {
+  const { sync } = setup()
+  const first = await sync('alice', [trip, item('a')])
+  const retry = await sync('alice', [trip, item('a')], 2)
+  assert.equal(first.status, 200)
+  assert.deepEqual(retry.acknowledgements, first.acknowledgements)
+  assert.deepEqual(retry.changes, [])
+  assert.equal((await sync('alice', [{ ...item('b'), key: 'a' }])).status, 409)
+})
+
+test('stale version rolls back the full batch and leaves the cursor unchanged', async () => {
+  const { sync } = setup()
+  await sync('alice', [trip])
+  assert.equal((await sync('alice', [item('a'), { ...trip, key: 'other' }])).status, 409)
+  assert.equal((await sync('alice')).cursor, 1)
+  assert.equal((await sync('alice', [item('a')])).cursor, 2)
+})
+
+test('viewer cannot write, editor cannot trash the trip, revocation blocks even a replay', async () => {
+  const { sync, put } = setup()
+  await sync('alice', [trip])
+  put('members/trip1', 'bob', { role: 'viewer' })
+  assert.equal((await sync('bob')).changes.length, 1)
+  assert.equal((await sync('bob', [item('a')])).status, 403)
+  put('members/trip1', 'bob', { role: 'editor' })
+  assert.equal((await sync('bob', [{ ...trip, key: 'trash', base: 1, data: { id: 'trip1', trashedAt: 5 } }])).status, 403)
+  assert.equal((await sync('bob', [item('a')])).status, 200)
+  put('members/trip1', 'bob', undefined)
+  assert.equal((await sync('bob', [item('a')])).status, 403)
+  assert.equal((await sync('bob')).status, 403)
+})
+
+test('paging, updated rows and tombstones use monotonic revisions', async () => {
+  const { sync } = setup()
+  await sync('alice', [trip])
+  await sync('alice', Array.from({ length: 20 }, (_, i) => item('i' + i)))
+  const page = await sync('alice')
+  assert.equal(page.more, true)
+  assert.equal(page.cursor, 20)
+  const last = await sync('alice', [], page.cursor)
+  assert.equal(last.changes.length, 1)
+  assert.equal(last.cursor, 21)
+  const removed = await sync('alice', [{ ...item('i0'), key: 'delete', deleted: true, base: 2, data: null }], 21)
+  assert.equal(removed.changes[0].deleted, true)
+  assert.equal(removed.cursor, 22)
+  assert.equal((await sync('alice')).changes.some(r => r.id === 'i0'), false)
+})
+
+test('invalid cross-trip records, oversized batches and private documents fail closed', async () => {
+  const { sync } = setup()
+  for (const op of [{ ...item('i'), data: { id: 'i', tripId: 'other' } }, { ...item('i'), kind: 'doc' }]) {
+    assert.equal((await sync('alice', [trip, op])).status, 400)
+  }
+  assert.equal((await sync('alice', Array(21).fill(trip))).status, 400)
+  assert.equal((await sync('alice')).status, 403)
+})
+
+test('registration, one-time confirmation, recovery, UUID continuity, session revocation and logout', async () => {
+  const { call, mail, advance } = setup()
+  const email = 'a@example.invalid'
+  const first = { email, password: 'synthetic-only-123' }
+  const second = { email, password: 'synthetic-only-456' }
+  assert.equal((await call('signup', { email })).accepted, true)
+  assert.equal((await call('login', first)).status, 401)
+  const confirm = { ...first, token: mail[0].token }
+  assert.equal((await call('confirm', confirm)).status, 200)
+  assert.equal((await call('confirm', confirm)).status, 401)
+  const user = await call('login', first)
+  assert.equal(user.status, 200)
+  await call('recover', { email })
+  advance(900001)
+  assert.equal((await call('confirm', { ...second, token: mail[1].token })).status, 401)
+  await call('recover', { email })
+  assert.equal((await call('confirm', { ...second, token: mail[2].token })).status, 200)
+  assert.equal((await call('logout', {}, user.token)).status, 401)
+  assert.equal((await call('login', first)).status, 401)
+  const replacement = await call('login', second)
+  assert.equal(replacement.uid, user.uid)
+  assert.equal((await call('logout', {}, replacement.token)).status, 200)
+  assert.equal((await call('logout', {}, replacement.token)).status, 401)
+})
+
+test('email adapter uses the configured origin, with no external requests in tests', async () => {
+  const send = postbox({ sender: 'from@example.invalid', origin: 'https://test.invalid',
+    iamToken: async () => 'synthetic',
+    send: async (url, init) => {
+      assert.equal(new URL(url).hostname, 'postbox.cloud.yandex.net')
+      const body = JSON.parse(init.body)
+      assert.deepEqual(body.Destination.ToAddresses, ['a@example.invalid'])
+      assert.match(body.Content.Simple.Body.Text.Data, /https:\/\/test\.invalid\/account\/confirm#token=test/)
+      return { ok: true }
+    },
+  })
+  await send({ email: 'a@example.invalid', token: 'test', route: 'signup' })
+})
+
+test('cloud defaults disable unaudited signups; errors do not leak storage details', async () => {
+  const handler = createHandler(() => { throw new Error('private data') })
+  const event = { httpMethod: 'POST', path: '/v1/signup', body: '{}' }
+  assert.equal((await handler(event)).statusCode, 503)
+  const result = await handler({ ...event, path: '/v1/sync' })
+  assert.deepEqual(JSON.parse(result.body), { error: 'unavailable' })
+})
+
+test('private attachment uses server keys, no overwrite and no read after revocation', async () => {
+  const { store, sync, put } = setup()
+  const { objectStorage } = await import('../server/yandex/files.mjs')
+  const requests = []
+  const objects = objectStorage({
+    bucket: 'test-bucket', iamToken: async () => 'synthetic',
+    send: async (url, init) => {
+      requests.push(init.method)
+      assert.match(url, /^https:\/\/storage\.yandexcloud\.net\/test-bucket\/attachments\/[a-f0-9]{64}$/)
+      if (init.method === 'PUT') assert.equal(init.body.toString(), 'test')
+      return new Response('test', { headers: { 'content-length': '4' } })
+    },
+  })
+  const handler = createHandler(store, { objects, limit: async () => true, clock: () => 100000 })
+  const file = (actor, route, content) => handler({
+    httpMethod: 'POST', path: '/v1/' + route, headers: { Authorization: 'Bearer ' + bearer(actor) },
+    body: JSON.stringify({ tripId: 'trip1', itemId: 'item', fileId: 'file', content, key: 'ignored' }),
+  })
+  await sync('alice', [trip, item('item')])
+  const content = Buffer.from('test').toString('base64')
+  assert.equal((await file('alice', 'upload', content)).statusCode, 200)
+  assert.equal((await file('alice', 'upload', content)).statusCode, 200)
+  assert.equal((await file('alice', 'upload', 'YWJj')).statusCode, 409)
+  assert.equal((await file('eve', 'download')).statusCode, 403)
+  put('members/trip1', 'bob', { role: 'viewer' })
+  assert.equal((await file('bob', 'upload', content)).statusCode, 403)
+  assert.equal(JSON.parse((await file('bob', 'download')).body).content, content)
+  put('members/trip1', 'bob', undefined)
+  assert.equal((await file('bob', 'download')).statusCode, 403)
+  assert.deepEqual(requests, ['PUT', 'GET'])
+})
+
+test('browser transport retries a lost reply, commits once, and rejects account changes', async () => {
+  const { tripSync } = await import('../src/yandexSync.ts')
+  const { store } = setup()
+  const handler = createHandler(store, { clock: () => 100000 })
+  let identity = { uid: 'alice', token: bearer('alice') }
+  let requests = 0
+  const send = async (url, init) => {
+    const res = await handler({ httpMethod: init.method, path: new URL(url).pathname, headers: init.headers, body: init.body })
+    requests++
+    if (requests === 1) throw new Error('lost reply')
+    if (requests === 3) identity = null
+    return new Response(res.body, { status: res.statusCode })
+  }
+  const flush = tripSync('https://api.invalid', () => identity, send)
+  const commits = []
+  const commit = async (actor, result) => commits.push([actor, result.cursor])
+  const batch = { tripId: 'trip1', cursor: 0, operations: [trip] }
+  await assert.rejects(flush(batch, commit), /lost reply/)
+  await flush(batch, commit)
+  await assert.rejects(flush(batch, commit), { status: 401 })
+  assert.deepEqual(commits, [['alice', 1]])
+})
+
+test('conflicts and a wrong trip response cannot commit a cursor', async () => {
+  const { tripSync } = await import('../src/yandexSync.ts')
+  const identity = () => ({ uid: 'a', token: 'test' })
+  const batch = { tripId: 'trip1', cursor: 0, operations: [] }
+  let writes = 0
+  const commit = async () => { writes++ }
+  for (const status of [409, 200]) {
+    const flush = tripSync('https://api.invalid', identity, async () => Response.json({ tripId: 'other' }, { status }))
+    await assert.rejects(flush(batch, commit))
+  }
+  assert.equal(writes, 0)
+})
+
+test('idle polling skips the feed on an up-to-date device', async () => {
+  const { sync, store } = setup()
+  await sync('alice', [trip])
+  const counts = { reads: 0, scans: 0, writes: 0 }
+  const handler = createHandler(work => store(tx => work({
+    get(...args) { counts.reads++; return tx.get(...args) },
+    after(...args) { counts.scans++; return tx.after(...args) },
+    put(...args) { counts.writes++; return tx.put(...args) },
+  })), { clock: () => 100000 })
+  for (let i = 0; i < 60; i++) {
+    const res = await handler({
+      httpMethod: 'POST', path: '/v1/sync', headers: { authorization: 'Bearer ' + bearer('alice') },
+      body: JSON.stringify({ tripId: 'trip1', cursor: 1, operations: [] }),
+    })
+    assert.equal(res.statusCode, 200)
+    assert.equal(JSON.parse(res.body).more, false)
+  }
+  assert.deepEqual(counts, { reads: 180, scans: 0, writes: 0 })
+})
+
+test('limiter blocks requests before database or email access', async () => {
+  const handler = createHandler(() => assert.fail('storage'), {
+    deliver: () => assert.fail('mail'), limit: () => false,
+  })
+  for (const path of ['/v1/recover', '/v1/upload', '/v1/sync']) {
+    assert.equal((await handler({ path, httpMethod: 'POST', body: '{}' })).statusCode, 429)
+  }
+})

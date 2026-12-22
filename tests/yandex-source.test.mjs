@@ -9,7 +9,7 @@ const key='sb_secret_test-only'
 function fixture({changed=false,damaged=false,active=false,extraFile=false}={}){
   const users=[{id:uid,email:'demo@example.invalid',email_confirmed_at:'2026-01-01',encrypted_password:'never-copy'}]
   const records=['trip','item','attachment'].map((kind,i)=>({kind,id:['t','i','f'][i],user_id:uid,deleted:false,trip_id:'t',
-    updated_at:1,data:[{id:'t'},{id:'i',tripId:'t'},{id:'f',ownerType:'item',ownerId:'i',size:3}][i]}))
+    updated_at:1,data:[{title:'Synthetic trip',id:'t',budgetLimit:{currency:'RUB',amountMinor:100}},{tripId:'t',id:'i'},{id:'f',ownerType:'item',ownerId:'i',size:3}][i]}))
   const tables={records,profiles:[{user_id:uid,name:'Test'}],shares:[{token:'old-bearer',user_id:uid,trip_id:'t'}],
     visits:Array.from({length:105},(_,i)=>({day:'2026-01-01',visitor:String(i).padStart(3,'0')})),
     trip_members:active?[{owner_id:uid,trip_id:'t',user_id:'other'}]:[]}
@@ -83,4 +83,77 @@ test('worker does not accept HTTP routes or event-supplied credentials',async()=
   assert.equal((await handler({check:'stage-real-copy',httpMethod:'POST'})).statusCode,400)
   const r=await handler({check:'stage-real-copy',SUPABASE_SECRET_KEY:key},{})
   assert.equal(JSON.parse(r.body).check,'SERVICE_ACCOUNT_REQUIRED')
+})
+
+import {prepareCandidate,candidateStore} from '../server/yandex/candidate.mjs'
+import {transactional} from '../server/yandex/store.mjs'
+import {createHandler} from '../server/yandex/handler.mjs'
+import {accountClient} from '../src/yandexAuth.ts'
+
+test('prepare a separately writable candidate from the verified original, then recover without changing backup',async()=>{
+  const source=await sourceReader(key,fixture()).snapshot()
+  const rows=new Map(),storage=new Map()
+  const db=transactional(run=>run({
+    get:(s,k)=>rows.get(s+':'+k),
+    write:(s,k,v)=>v===undefined?rows.delete(s+':'+k):rows.set(s+':'+k,v),
+    range:(s,k,n)=>[...rows].filter(([key])=>key.startsWith(s+':')&&key>s+':'+k)
+      .sort().slice(0,n).map(([key,v])=>[key.slice(s.length+1),v])
+  }))
+  const objects=(method,key,v)=>method==='GET'?storage.get(key):storage.set(key,Buffer.from(v))
+  const {id,summary}=await stageSnapshot(source,db,objects)
+  const backup=structuredClone(rows)
+  await assert.rejects(candidateStore(db,id)(tx=>tx.get('trips','t')),/CANDIDATE_NOT_READY/)
+  assert.deepEqual(await prepareCandidate(id,db,objects),summary)
+  let mail
+  const api=createHandler(candidateStore(db,id),{limit:()=>true,objects,deliver:m=>{mail=m.token}})
+  const client=accountClient('https://demo.invalid',async(url,init)=>{
+    const r=await api({path:new URL(url).pathname,headers:init.headers,httpMethod:'POST',body:init.body})
+    return Response.json(JSON.parse(r.body),{status:r.statusCode})
+  })
+  const password='sample-only-123'
+  await client.recover(source.users[0].email)
+  await client.confirm(source.users[0].email,mail,password)
+  await client.login(source.users[0].email,password)
+  assert.deepEqual((await client.listTrips()).map(t=>t.id),['t'])
+  assert.equal(await (await client.download('t','i','f')).text(),'abc')
+  assert.deepEqual(await prepareCandidate(id,db,objects),summary)
+  assert.equal((await client.listTrips()).length,1)
+  for(const [k,v] of backup)assert.deepEqual(rows.get(k),v)
+})
+
+test('candidate rejects altered source row and does not create ready marker',async()=>{
+  const source=await sourceReader(key,fixture()).snapshot()
+  const {db,rows,objects}=setup()
+  const {id}=await stageSnapshot(source,db,objects)
+  rows.get('staging/'+id+'/records/t:t').data.title='tampered'
+  await assert.rejects(prepareCandidate(id,db,objects),/SNAPSHOT_INCONSISTENT/)
+  assert.equal(rows.has('ready-candidates:'+id),false)
+})
+
+test('candidate rejects altered receipt even if the revision is unchanged',async()=>{
+  const source=await sourceReader(key,fixture()).snapshot()
+  const {db,rows,objects}=setup()
+  const {id}=await stageSnapshot(source,db,objects)
+  const receipt=[...rows.keys()].find(k=>k.startsWith('staging/'+id+'/receipts/'))
+  rows.get(receipt).fingerprint='0'.repeat(64)
+  await assert.rejects(prepareCandidate(id,db,objects),/SNAPSHOT_INCONSISTENT/)
+  assert.equal(rows.has('ready-candidates:'+id),false)
+})
+test('candidate restart resumes partial staging and leaves the verified snapshot unchanged',async()=>{
+  const source=await sourceReader(key,fixture()).snapshot()
+  const {db,rows,objects}=setup()
+  const {id,summary}=await stageSnapshot(source,db,objects)
+  const backup=structuredClone(rows)
+  let interrupted=false
+  await assert.rejects(prepareCandidate(id,fn=>db(tx=>fn({
+    ...tx,
+    put:(scope,k,v)=>{
+      if(scope.startsWith('candidate/')&&interrupted)throw Error('interrupted')
+      if(scope.startsWith('candidate/'))interrupted=true
+      return tx.put(scope,k,v)
+    }
+  })),objects),/interrupted/)
+  assert.equal(rows.has('ready-candidates:'+id),false)
+  assert.deepEqual(await prepareCandidate(id,db,objects),summary)
+  for(const [k,v] of backup)assert.deepEqual(rows.get(k),v)
 })

@@ -106,6 +106,13 @@ test('prepare a separately writable candidate from the verified original, then r
   const backup=structuredClone(rows)
   await assert.rejects(candidateStore(db,id)(tx=>tx.get('trips','t')),/CANDIDATE_NOT_READY/)
   assert.deepEqual(await prepareCandidate(id,db,objects),summary)
+  const before=structuredClone(rows)
+  const {verifyCabinets}=await import("../server/yandex/cabinet-check.mjs")
+  assert.deepEqual(await verifyCabinets(db,id,objects),{accounts:1,trips:1,items:1,trash:0,files:1,trashFiles:0})
+  assert.deepEqual(rows,before)
+  rows.set("candidate/"+id+"/profiles:"+uid,{name:"changed"})
+  await assert.rejects(verifyCabinets(db,id,objects),/MISMATCH/)
+  rows.set("candidate/"+id+"/profiles:"+uid,{name:"Test"})
   let mail
   const api=createHandler(candidateStore(db,id),{limit:()=>true,objects,deliver:m=>{mail=m.token}})
   const send=async(url,init)=>{
@@ -167,4 +174,12 @@ test('candidate restart resumes partial staging and leaves the verified snapshot
   assert.equal(rows.has('ready-candidates:'+id),false)
   assert.deepEqual(await prepareCandidate(id,db,objects),summary)
   for(const [k,v] of backup)assert.deepEqual(rows.get(k),v)
+})
+
+test('private cabinet check rejects HTTP and invalid snapshots before opening YDB',async()=>{
+  const {handler}=await import('../server/yandex/cabinet-worker.mjs')
+  const request={check:'check-cabinets',snapshot:'1'.repeat(64)}
+  for(const args of [{httpMethod:'POST'},{requestContext:{}},{snapshot:'bad'}]){
+    assert.equal(JSON.parse((await handler({...request,...args})).body).check,'PRIVATE_SNAPSHOT_REQUIRED')
+  }
 })

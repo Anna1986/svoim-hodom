@@ -8,7 +8,7 @@ const invalid = () => { throw new ApiError(401, 'unauthorized') }
 const deriveKey = (password, salt) => derive(password, salt, 64, {
   N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024,
 })
-function address(value) {
+export function address(value) {
   requireInput(typeof value === 'string' && value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value))
   return value.toLowerCase()
 }
@@ -20,7 +20,7 @@ export async function session(tx, authorization, now) {
   const active = await tx.get('sessions', key)
   if (!active || active.until <= now) invalid()
   const account = await tx.get('accounts', active.account)
-  if (!account || active.generation !== account.generation) invalid()
+  if (!account || account.pendingActivation || active.generation !== account.generation) invalid()
   return { uid: account.uid, key }
 }
 
@@ -72,7 +72,7 @@ export async function auth(store, route, body, { deliver, now }) {
   if (route !== 'login') throw new ApiError(404, 'not_found')
   const record = await store(tx => tx.get('accounts', account))
   const candidate = await deriveKey(password, record?.salt ?? random())
-  if (!record || !timingSafeEqual(candidate, Buffer.from(record.verifier, 'base64'))) invalid()
+  if (!record || record.pendingActivation || !timingSafeEqual(candidate, Buffer.from(record.verifier, 'base64'))) invalid()
   const token = random()
   const until = now + 3600000
   return store(async tx => {

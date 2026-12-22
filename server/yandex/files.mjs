@@ -41,9 +41,10 @@ export function objectStorage({ bucket, iamToken, send = fetch }) {
 
 // Only item attachments. A client cannot pass a storage path, bucket or owner.
 // Immutable keys keep retries safe. Unreferenced objects need offline cleanup.
-export async function fileRequest(store, objects, bearer, now, body, writing) {
+export async function fileRequest(store, objects, bearer, now, body, writing, action = "") {
   const { tripId, itemId, fileId } = body
-  requireInput([tripId, itemId, fileId].every(valid))
+  requireInput(valid(tripId) && valid(itemId) && (action==='files' || valid(fileId)))
+  if(action==='files') requireInput(!('cursor' in body) || body.cursor==='' || valid(body.cursor))
   const scope = 'files/' + tripId + '/' + itemId
   const check = async tx => {
     const { uid } = await session(tx, bearer, now)
@@ -55,8 +56,22 @@ export async function fileRequest(store, objects, bearer, now, body, writing) {
         || !['owner', 'editor', 'viewer'].includes(role) || (writing && role === 'viewer')) {
       throw new ApiError(403, 'forbidden')
     }
+    if(action==='files'){
+      const records=await tx.after(scope,body.cursor??'',21)
+      const files=records.slice(0,20).map(({metadata:m,size})=>{
+        requireInput(valid(m?.id))
+        return {id:m.id,name:m.name,mime:m.mime,createdAt:m.createdAt,size}
+      })
+      return {files,next:records.length>20?files.at(-1).id:null}
+    }
     return tx.get(scope, fileId)
   }
+  if(action==='files') return store(check)
+  if(action==='detach') return store(async tx=>{
+    await check(tx)
+    await tx.remove(scope,fileId)
+    return {removed:true}
+  })
   const current = await store(check)
   if (!writing) {
     if (!current) throw new ApiError(404, 'not_found')
@@ -76,11 +91,14 @@ export async function fileRequest(store, objects, bearer, now, body, writing) {
   const key = digest(JSON.stringify([tripId, itemId, fileId, hash]))
   if (current && current.key !== key) throw new ApiError(409, 'conflict')
   if (!current) {
+    const {name='файл',mime='application/octet-stream',createdAt=now}=body
+    requireInput(typeof name==='string' && name.length<=512 && typeof mime==='string' && mime.length<=128 && Number.isSafeInteger(createdAt))
+    const metadata={id:fileId,ownerType:'item',ownerId:itemId,name,mime,createdAt,size:bytes.length}
     await objects('PUT', key, bytes)
     await store(async tx => {
       const latest = await check(tx)
       if (latest && latest.key !== key) throw new ApiError(409, 'conflict')
-      await tx.put(scope, fileId, { key, hash, size: bytes.length })
+      if(!latest) await tx.put(scope, fileId, { key, hash, size: bytes.length, metadata })
     })
   }
   return { fileId, size: bytes.length }

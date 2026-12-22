@@ -62,14 +62,14 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
     const bytes = Uint8Array.from(atob(file.content), c => c.charCodeAt(0))
     return new Blob([bytes], {type:'application/octet-stream'})
   }
-  async function upload(tripId:string,itemId:string,fileId:string,file:Blob) {
+  async function upload(tripId:string,itemId:string,fileId:string,file:Blob,metadata?:{name:string,mime:string,createdAt:number}) {
     const identity = session()
     if (!identity || !file.size || file.size > 1792*1024) throw new Error('Invalid upload')
     const bytes = new Uint8Array(await file.arrayBuffer())
     let binary = ''
     for(let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192))
     if(session()?.token !== identity.token) throw new Error('Session changed')
-    return authorized('upload',{tripId,itemId,fileId,content:btoa(binary)})
+    return authorized('upload',{tripId,itemId,fileId,content:btoa(binary),name:metadata?.name,mime:metadata?.mime,createdAt:metadata?.createdAt})
   }
   async function logout() {
     generation++
@@ -85,6 +85,8 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
   }
   return {
     session, login, logout, confirm, listTrips, download, upload,
+    files: (tripId:string,itemId:string,cursor='')=>authorized('files',{tripId,itemId,cursor}),
+    detach: (tripId:string,itemId:string,fileId:string)=>authorized('detach',{tripId,itemId,fileId}),
     companions: (action: 'invite'|'join'|'revoke'|'shared'|'people'|'remove'|'role', fields:object={}) =>
       authorized('companions',{...fields,action}),
     signup: (email: string) => post('signup', { email }),

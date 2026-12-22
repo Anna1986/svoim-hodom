@@ -18,7 +18,9 @@ const store = transactional(run => run({
   },
 }))
 let mailbox
-const api = createHandler(store, { deliver: async message => { mailbox = message.token }, limit: () => true })
+const blobs = new Map()
+const objects = async (method,key,data) => method==='PUT'?blobs.set(key,data):blobs.get(key)
+const api = createHandler(store, { objects, deliver: async message => { mailbox = message.token }, limit: () => true })
 const origin = 'http://127.0.0.1:5187'
 const server = await createServer({
   configFile: false, publicDir: 'public',
@@ -49,7 +51,7 @@ const server = await createServer({
         req.setEncoding('utf8')
         req.on('data', chunk => {
           body += chunk
-          if (body.length > 132000) req.destroy()
+          if (body.length > 2500000) req.destroy()
         })
         req.on('end', () => {
           serial = serial.then(async () => {

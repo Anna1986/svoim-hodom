@@ -1,11 +1,21 @@
+import TripView from '../src/pages/TripView'
+import TripBudget from '../src/pages/TripBudget'
+import AddItem from '../src/pages/AddItem'
+import ItemForm from '../src/pages/ItemForm'
+import ItemView from '../src/pages/ItemView'
+import MyDay from '../src/pages/MyDay'
+import '../src/bookings.css'
+import '../src/my-day.css'
+import '../src/budget-packing.css'
+import '../src/trip-plan.css'
 import {createRoot} from 'react-dom/client'
-import {HashRouter,Link,Routes,Route,useParams,useNavigate} from 'react-router-dom'
+import {HashRouter,Link,Routes,Route,useLocation} from 'react-router-dom'
 import {useState} from 'react'
-import {useLiveQuery} from 'dexie-react-hooks'
+import {cabinetSync} from './cabinet-sync.mjs'
 import TripsList from '../src/pages/TripsList'
 import TripForm from '../src/pages/TripForm'
 import Trash from '../src/pages/Trash'
-import {db,trashTrip} from '../src/db'
+import {db} from '../src/db'
 import {accountClient} from '../src/yandexAuth'
 import {tripSync} from '../src/yandexSync'
 import '../src/styles.css'
@@ -23,17 +33,7 @@ const send=async(url,init)=>{
 }
 const auth=accountClient(origin,send)
 const flush=tripSync(origin,auth.session,send)
-const revisions=new Map()
-const saved=new Map()
-async function save(trip){
-  const base=revisions.get(trip.id)??0
-  if(saved.get(trip.id)===JSON.stringify(trip))return
-  const operation={key:crypto.randomUUID(),base,id:trip.id,kind:'trip',deleted:false,data:trip}
-  await flush({tripId:trip.id,cursor:base,operations:[operation]},async(_,page)=>{
-    revisions.set(trip.id,page.acknowledgements[0].revision)
-    saved.set(trip.id,JSON.stringify(trip))
-  })
-}
+const {save,load,push:pushChanges}=cabinetSync(db,auth,flush)
 async function boot(){
   const email='cabinet@example.invalid'
   const password='local-example-only'
@@ -46,34 +46,16 @@ async function boot(){
     await save(t)
     await save({...t,id:'archive',title:'Выходные в Казани',destination:'Казань',trashedAt:Date.now()})
   }
-  for(const {id} of await auth.listTrips()){
-    let cursor=0,more=true
-    while(more)more=await flush({tripId:id,cursor,operations:[]},async(_,page)=>{
-      for(const row of page.changes){
-        if(row.kind==='trip'){
-          await db.trips.put(row.data)
-          revisions.set(id,row.revision)
-          saved.set(id,JSON.stringify(row.data))
-        }else if(!row.deleted) await db.items.put(row.data)
-      }
-      cursor=page.cursor
-    })
-  }
+  await load()
   root.render(<HashRouter><Cabinet/></HashRouter>)
 }
-function Detail(){
-  const {id}=useParams(),navigate=useNavigate()
-  const trip=useLiveQuery(()=>db.trips.get(id),[id])
-  return trip?<section><h1>{trip.title}</h1><p>{trip.destination}</p><p>{trip.notes}</p>
-    <Link className="btn" to={'/trips/'+id+'/edit'}>Изменить</Link>
-    <button className="btn" onClick={async()=>{await trashTrip(id);navigate('/trips')}}>В корзину</button></section>:null
-}
 function Cabinet(){
+ const {pathname}=useLocation()
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
  async function push(){
    setBusy(true)
    try{
-     for(const trip of await db.trips.toArray())await save(trip)
+     await pushChanges()
      setStatus('Сохранено на тестовом сервере')
    }catch(e){setStatus(e.status===409?'Конфликт версий. Изменения не отправлены.':'Ошибка синхронизации')}
    finally{setBusy(false)}
@@ -83,7 +65,13 @@ function Cabinet(){
  <button className="btn" disabled={busy} onClick={push}>Синхронизировать</button>
  <p role="status">{status}</p>
  <Routes><Route path="/trips/new" element={<TripForm/>}/><Route path="/trips/:id/edit" element={<TripForm/>}/>
- <Route path="/trips/:id" element={<Detail/>}/><Route path="/settings/trash" element={<Trash/>}/>
+ <Route path="/trips/:id" element={<TripView/>}/>
+ <Route path="/trips/:id/today" element={<MyDay/>}/>
+ <Route path="/trips/:id/budget" element={<TripBudget/>}/>
+ <Route path="/trips/:id/add" element={<AddItem/>}/>
+ <Route path="/trips/:id/items/new" element={<ItemForm key={pathname}/>}/>
+ <Route path="/items/:itemId" element={<ItemView key={pathname}/>}/>
+ <Route path="/items/:itemId/edit" element={<ItemForm key={pathname}/>}/><Route path="/settings/trash" element={<Trash/>}/>
  <Route path="/trips" element={<TripsList/>}/><Route path="/" element={<TripsList/>}/>
  <Route path="*" element={<p>Раздел пока недоступен на стенде.</p>}/></Routes></>
 }

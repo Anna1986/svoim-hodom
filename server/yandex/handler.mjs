@@ -13,9 +13,9 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
   return async event => {
     try {
       if (event.httpMethod !== 'POST') return reply(405, { error: 'method' })
-      const route = /^\/v1\/(companions|trips|sync|signup|recover|confirm|login|logout|upload|download)$/.exec(event.path)?.[1]
+      const route = /^\/v1\/(companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/.exec(event.path)?.[1]
       if (!route) return reply(404, { error: 'not_found' })
-      const files = route === 'upload' || route === 'download'
+      const files = ['files','detach','upload','download'].includes(route)
       const max = route === 'upload' ? 4 * Math.ceil(maxBytes / 3) + 4096 : 131072
       if (typeof event.body !== 'string' || Buffer.byteLength(event.body) > Math.ceil(max / 3) * 4) {
         return reply(413, { error: 'too_large' })
@@ -30,7 +30,7 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
       const bearer = event.headers?.authorization ?? event.headers?.Authorization
       if (files) {
         if (!objects || !limit) return reply(503, { error: 'files_disabled' })
-        return reply(200, await fileRequest(store, objects, bearer, now, body, route === 'upload'))
+        return reply(200, await fileRequest(store, objects, bearer, now, body, route === 'upload' || route === 'detach', route))
       }
       if (route === 'companions') {
         if (!limit) return reply(503, {error:'companions_disabled'})

@@ -48,6 +48,29 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
       if (page.trips.length !== 20 || page.next !== cursor) throw new Error('Invalid cursor')
     }
   }
+  async function authorized(path: string, data: object) {
+    const identity = session()
+    if (!identity) throw Object.assign(new Error('Login required'), {status:401})
+    const result = await post(path, data, identity.token)
+    if (session()?.token !== identity.token) throw new Error('Session changed')
+    return result
+  }
+  async function download(tripId:string, itemId:string, fileId:string) {
+    const file = await authorized('download', {tripId,itemId,fileId})
+    if (file.fileId !== fileId || typeof file.content !== 'string' || !file.content.length ||
+        file.content.length > 4*Math.ceil(1792*1024/3)) throw new Error('Invalid attachment')
+    const bytes = Uint8Array.from(atob(file.content), c => c.charCodeAt(0))
+    return new Blob([bytes], {type:'application/octet-stream'})
+  }
+  async function upload(tripId:string,itemId:string,fileId:string,file:Blob) {
+    const identity = session()
+    if (!identity || !file.size || file.size > 1792*1024) throw new Error('Invalid upload')
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    let binary = ''
+    for(let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192))
+    if(session()?.token !== identity.token) throw new Error('Session changed')
+    return authorized('upload',{tripId,itemId,fileId,content:btoa(binary)})
+  }
   async function logout() {
     generation++
     const previous = active
@@ -61,7 +84,9 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
     active = null
   }
   return {
-    session, login, logout, confirm, listTrips,
+    session, login, logout, confirm, listTrips, download, upload,
+    companions: (action: 'invite'|'join'|'revoke'|'shared'|'people'|'remove'|'role', fields:object={}) =>
+      authorized('companions',{...fields,action}),
     signup: (email: string) => post('signup', { email }),
     recover: (email: string) => post('recover', { email }),
   }

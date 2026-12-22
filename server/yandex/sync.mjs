@@ -52,6 +52,7 @@ export async function sync(tx, actor, input) {
   const owner = head?.owner ?? actor
   const role = owner === actor ? 'owner' : (await tx.get('members/' + tripId, actor))?.role
   if (!['owner', 'editor', 'viewer'].includes(role)) denied()
+  if (role !== 'owner' && (await tx.get('records/'+tripId,tripId))?.data.trashedAt != null) denied()
   if (operations.length && role === 'viewer') denied()
   let revision = head?.revision ?? 0
   if (cursor > revision) conflict()

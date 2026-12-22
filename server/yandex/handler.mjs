@@ -1,3 +1,4 @@
+import { companions } from './companions.mjs'
 import { fileRequest, maxBytes } from './files.mjs'
 import { auth, session } from './auth.mjs'
 import { ApiError, requireInput, sync } from './sync.mjs'
@@ -12,7 +13,7 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
   return async event => {
     try {
       if (event.httpMethod !== 'POST') return reply(405, { error: 'method' })
-      const route = /^\/v1\/(trips|sync|signup|recover|confirm|login|logout|upload|download)$/.exec(event.path)?.[1]
+      const route = /^\/v1\/(companions|trips|sync|signup|recover|confirm|login|logout|upload|download)$/.exec(event.path)?.[1]
       if (!route) return reply(404, { error: 'not_found' })
       const files = route === 'upload' || route === 'download'
       const max = route === 'upload' ? 4 * Math.ceil(maxBytes / 3) + 4096 : 131072
@@ -30,6 +31,13 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
       if (files) {
         if (!objects || !limit) return reply(503, { error: 'files_disabled' })
         return reply(200, await fileRequest(store, objects, bearer, now, body, route === 'upload'))
+      }
+      if (route === 'companions') {
+        if (!limit) return reply(503, {error:'companions_disabled'})
+        return reply(200, await store(async tx => {
+          const actor = await session(tx,bearer,now)
+          return companions(tx,actor.uid,body,now)
+        }))
       }
       if (!['sync','logout','trips'].includes(route)) {
         if (!limit || !deliver) return reply(503, { error: 'auth_disabled' })

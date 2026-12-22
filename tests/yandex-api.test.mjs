@@ -370,3 +370,29 @@ test('owned list isolates accounts, paginates and follows trash and restore',asy
    assert.equal((await list('')).trips[0].trash,trashedAt!==null)
  }
 })
+
+test('invite revocation blocks new joins, removal blocks sync and files',async()=>{
+ const {store,sync,advance}=setup()
+ const files=new Map()
+ const api=createHandler(store,{clock:()=>100000,limit:()=>true,objects:async(method,key,bytes)=>method==='PUT'?files.set(key,bytes):files.get(key)})
+ async function call(uid,action,fields={},path='companions'){
+   const res=await api({path:'/v1/'+path,httpMethod:'POST',headers:{authorization:'Bearer '+bearer(uid)},body:JSON.stringify({tripId:'trip1',action,...fields})})
+   return {status:res.statusCode,...JSON.parse(res.body)}
+ }
+ await sync('alice',[trip,item('i')])
+ const f={itemId:'i',fileId:'f'}
+ assert.equal((await call('alice','',{...f,content:'YQ=='},'upload')).status,200)
+ const {token}=await call('alice','invite',{role:'viewer'})
+ assert.equal((await call('bob','join',{token,role:'editor'})).role,'viewer')
+ assert.equal((await call('bob','shared')).trips[0].id,'trip1')
+ assert.equal((await call('alice','people')).people[0].userId,'bob')
+ assert.equal((await call('bob','role',{role:'editor',userId:'bob'})).status,403)
+ assert.equal((await call('bob','',{...f,content:'YQ=='},'upload')).status,403)
+ await call('alice','revoke')
+ assert.equal((await call('eve','join',{token})).status,403)
+ assert.equal((await call('bob','',f,'download')).content,'YQ==')
+ await call('alice','remove',{userId:'bob'})
+ assert.equal((await call('bob','',f,'download')).status,403)
+ assert.equal((await sync('bob',[])).status,403)
+ assert.deepEqual((await call('bob','shared')).trips,[])
+})

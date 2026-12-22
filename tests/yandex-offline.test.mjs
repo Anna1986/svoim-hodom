@@ -159,3 +159,39 @@ test('list client discards in-flight page after logout',async()=>{
  release(Response.json({trips:[{id:'a',title:'Private',trash:false}],next:null}))
  await assert.rejects(pending,/Session changed/)
 })
+
+test('two account clients join and exchange an attachment, then lose access on removal',async()=>{
+ const rows=new Map(),files=new Map(),mail=new Map()
+ const store=transactional(run=>run({
+  get:(s,k)=>rows.get(s+':'+k),
+  write:(s,k,v)=>v===undefined?rows.delete(s+':'+k):rows.set(s+':'+k,v),
+  range:(s,c,n)=>[...rows].filter(([k])=>k.startsWith(s+':')&&k>s+':'+c).map(([k,v])=>[k.slice(s.length+1),v]).slice(0,n)
+ }))
+ const api=createHandler(store,{limit:()=>true,deliver:async m=>mail.set(m.email,m.token),
+   objects:async(method,key,bytes)=>method==='GET'?files.get(key):files.set(key,bytes)})
+ const origin='https://demo.invalid'
+ const send=async(url,init)=>{
+   const r=await api({path:new URL(url).pathname,httpMethod:'POST',headers:init.headers,body:init.body})
+   return Response.json(JSON.parse(r.body),{status:r.statusCode})
+ }
+ async function login(email){
+   const client=accountClient(origin,send)
+   await client.signup(email)
+   await client.confirm(email,mail.get(email),'example-demo-password')
+   await client.login(email,'example-demo-password')
+   return client
+ }
+ const a=await login('a@example.invalid'), b=await login('b@example.invalid')
+ const tripId='trip'
+ await tripSync(origin,a.session,send)({tripId,cursor:0,operations:[
+   {...change('Sample'),base:0,key:'t'},
+   {kind:'item',id:'item',data:{id:'item',tripId},deleted:false,base:0,key:'i'}
+ ]},async()=>{})
+ const {token}=await a.companions('invite',{tripId,role:'editor'})
+ await b.companions('join',{token})
+ assert.equal((await b.companions('shared')).trips[0].title,'Sample')
+ await b.upload(tripId,'item','file',new Blob(['Привет']))
+ assert.equal(await (await a.download(tripId,'item','file')).text(),'Привет')
+ await a.companions('remove',{tripId,userId:b.session().uid})
+ await assert.rejects(b.download(tripId,'item','file'),{status:403})
+})

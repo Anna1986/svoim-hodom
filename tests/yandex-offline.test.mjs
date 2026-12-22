@@ -145,3 +145,17 @@ test('editing during the request preserves the unsent successor in the same tran
   assert.equal((await local.snapshot('trip')).cursor, 2)
   local.close()
 })
+
+test('list client discards in-flight page after logout',async()=>{
+ let release
+ const client=accountClient('https://test.invalid',async url=>{
+   if(url.endsWith('/login')) return Response.json({uid:'alice',token:'a'.repeat(43),until:Date.now()+60000})
+   if(url.endsWith('/logout')) return Response.json({signedOut:true})
+   return new Promise(resolve=>{release=resolve})
+ })
+ await client.login('alice@example.invalid','synthetic-only')
+ const pending=client.listTrips()
+ await client.logout()
+ release(Response.json({trips:[{id:'a',title:'Private',trash:false}],next:null}))
+ await assert.rejects(pending,/Session changed/)
+})

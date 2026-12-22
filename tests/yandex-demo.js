@@ -45,8 +45,16 @@ $('account').onsubmit = event => {
       await auth.confirm(email, link, password)
     }
     const uid = await auth.login(email, password)
+    const trips = await auth.listTrips()
     tripId = 'demo-' + uid
     replica = offlineTrips(origin, auth.session, tripSync, send)
+    const existing = trips.find(t => t.id === tripId)
+    if (existing?.trash) {
+      replica.close()
+      await auth.logout()
+      return 'Тестовое путешествие находится в корзине.'
+    }
+    if (existing && !(await replica.snapshot(tripId)).pending) await replica.sync(tripId)
     await refresh()
     $('account').hidden = true
     $('editor').hidden = false

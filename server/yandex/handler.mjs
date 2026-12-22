@@ -12,7 +12,7 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
   return async event => {
     try {
       if (event.httpMethod !== 'POST') return reply(405, { error: 'method' })
-      const route = /^\/v1\/(sync|signup|recover|confirm|login|logout|upload|download)$/.exec(event.path)?.[1]
+      const route = /^\/v1\/(trips|sync|signup|recover|confirm|login|logout|upload|download)$/.exec(event.path)?.[1]
       if (!route) return reply(404, { error: 'not_found' })
       const files = route === 'upload' || route === 'download'
       const max = route === 'upload' ? 4 * Math.ceil(maxBytes / 3) + 4096 : 131072
@@ -31,12 +31,19 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
         if (!objects || !limit) return reply(503, { error: 'files_disabled' })
         return reply(200, await fileRequest(store, objects, bearer, now, body, route === 'upload'))
       }
-      if (route !== 'sync' && route !== 'logout') {
+      if (!['sync','logout','trips'].includes(route)) {
         if (!limit || !deliver) return reply(503, { error: 'auth_disabled' })
         return reply(200, await auth(store, route, body, { deliver, now }))
       }
       const result = await store(async tx => {
         const actor = await session(tx, bearer, now)
+        if (route === 'trips') {
+          const cursor = body.cursor ?? ''
+          requireInput(typeof cursor === 'string' && /^[a-zA-Z0-9_-]{0,80}$/.test(cursor))
+          const page = await tx.after('owned/'+actor.uid, cursor, 21)
+          const trips = page.slice(0,20)
+          return { trips, next: page.length > 20 ? trips.at(-1).id : null }
+        }
         if (route === 'logout') {
           await tx.remove('sessions', actor.key)
           return { signedOut: true }

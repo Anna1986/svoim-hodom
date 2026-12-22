@@ -351,3 +351,22 @@ test('file download checks revocation during storage read and rejects incorrect 
   assert.equal(denied.statusCode,403)
   assert.equal(JSON.parse(denied.body).content,undefined)
 })
+
+test('owned list isolates accounts, paginates and follows trash and restore',async()=>{
+ const {sync,call}=setup()
+ for(let n=0;n<21;n++){
+   const id='t'+String(n).padStart(2,'0')
+   await sync('alice',[{...trip,id,data:{id,title:id,notes:'private'}}],0,{tripId:id})
+ }
+ assert.equal((await call('trips',{},'bad')).status,401)
+ assert.deepEqual((await call('trips',{uid:'alice'},bearer('bob'))).trips,[])
+ const list=cursor=>call('trips',{cursor},bearer('alice'))
+ const page=await list('')
+ assert.equal(page.trips.length,20)
+ assert.equal(page.next,'t19')
+ assert.deepEqual((await list(page.next)).trips,[{id:'t20',title:'t20',trash:false}])
+ for(const [base,trashedAt] of [[1,123],[2,null]]){
+   await sync('alice',[{...trip,id:'t00',key:'change'+base,base,data:{id:'t00',title:'Updated',trashedAt}}],0,{tripId:'t00'})
+   assert.equal((await list('')).trips[0].trash,trashedAt!==null)
+ }
+})

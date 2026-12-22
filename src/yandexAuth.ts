@@ -28,6 +28,26 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
     active = { uid, token, until }
     return uid as string
   }
+  async function listTrips() {
+    const identity = session()
+    if (!identity) throw Object.assign(new Error('Login required'), {status:401})
+    const trips: {id:string, title:string, trash:boolean}[] = []
+    let cursor = ''
+    for (;;) {
+      const page = await post('trips', {cursor}, identity.token)
+      if (session()?.token !== identity.token) throw new Error('Session changed')
+      if (!Array.isArray(page?.trips) || page.trips.length > 20) throw new Error('Invalid list')
+      for (const row of page.trips) {
+        if (typeof row?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(row.id) ||
+            row.id <= cursor || typeof row.title !== 'string' || typeof row.trash !== 'boolean')
+          throw new Error('Invalid trip')
+        trips.push({id:row.id,title:row.title,trash:row.trash})
+        cursor = row.id
+      }
+      if (page.next === null) return trips
+      if (page.trips.length !== 20 || page.next !== cursor) throw new Error('Invalid cursor')
+    }
+  }
   async function logout() {
     generation++
     const previous = active
@@ -41,7 +61,7 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
     active = null
   }
   return {
-    session, login, logout, confirm,
+    session, login, logout, confirm, listTrips,
     signup: (email: string) => post('signup', { email }),
     recover: (email: string) => post('recover', { email }),
   }

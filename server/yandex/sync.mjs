@@ -74,6 +74,12 @@ export async function sync(tx, actor, input) {
     revision++
     const row = { id: op.id, kind: op.kind, deleted: op.deleted, data: op.data ?? {}, revision }
     if (current) await tx.remove(feed, sequence(current.revision))
+    if (op.kind === 'trip') {
+      await tx.put('owned/'+owner, tripId, {
+        id: tripId, title: typeof row.data.title === 'string' ? row.data.title.slice(0,200) : '',
+        trash: row.data.trashedAt != null,
+      })
+    }
     await tx.put(records, op.id, row)
     await tx.put(feed, sequence(revision), row)
     await tx.put(receipts, op.key, { fingerprint, revision })

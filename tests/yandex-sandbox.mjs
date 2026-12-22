@@ -29,6 +29,11 @@ const server = await createServer({
     name: 'isolated-local-cabinet',
     enforce: 'pre',
     transform(code,id) {
+      if(id.endsWith('/src/members.ts')) {
+        const hook='useSharedMap(s.user?.id)'
+        if(code.split(hook).length!==3)throw Error('Review sandbox access binding')
+        return code.replaceAll(hook,'globalThis.__sandboxShared')
+      }
       if(id.endsWith('/src/db.ts')) {
         if(!code.includes("new Dexie('travel')")) throw Error('Review sandbox database binding')
         return code.replace("new Dexie('travel')","new Dexie('sandbox-cabinet-' + crypto.randomUUID())")

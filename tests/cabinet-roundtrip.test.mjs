@@ -24,13 +24,13 @@ test('fresh cabinet loads bookings, budget and file bytes, restores trash and de
   const origin='https://demo.invalid',auth=accountClient(origin,send)
   const email='test@example.invalid',password='test-password-only'
   await auth.signup(email);await auth.confirm(email,token,password);await auth.login(email,password)
-  async function fresh(){
+  async function fresh(client=auth){
     const db=new Dexie(crypto.randomUUID())
     db.version(1).stores({trips:'id',items:'id,tripId',attachments:'id,ownerId'})
     t.after(()=>db.delete())
-    const session=cabinetSync(db,auth,tripSync(origin,auth.session,send))
-    await session.load()
-    return {db,...session}
+    const session=cabinetSync(db,client,tripSync(origin,client.session,send))
+    const shared=await session.load()
+    return {db,shared,...session}
   }
   const first=await fresh()
   const trip={id:'trip',title:'Тест',budgetLimit:{amountMinor:400000,currency:'RUB'}}
@@ -40,6 +40,29 @@ test('fresh cabinet loads bookings, budget and file bytes, restores trash and de
   const bytes=Buffer.alloc(1296060,71)
   await first.db.attachments.put({id:'ticket',ownerId:'flight',ownerType:'item',name:'Билет.pdf',mime:'application/pdf',size:bytes.length,createdAt:100,blob:new Blob([bytes])})
   await first.push();await first.push()
+  const guest=accountClient(origin,send), address='guest@example.invalid'
+  await guest.signup(address);await guest.confirm(address,token,password);await guest.login(address,password)
+  const invite=await auth.companions('invite',{tripId:'trip',role:'viewer'})
+  await guest.companions('join',{token:invite.token})
+  const viewer=await fresh(guest)
+  assert.equal(viewer.shared.trip.role,'viewer')
+  assert.equal(await viewer.db.attachments.count(),1)
+  await viewer.db.trips.update('trip',{title:'Нет доступа'})
+  await assert.rejects(viewer.push(),{status:403})
+  const {people}=await auth.companions('people',{tripId:'trip'})
+  const member={tripId:'trip',userId:people[0].userId}
+  await auth.companions('role',{...member,role:'editor'})
+  const editor=await fresh(guest)
+  assert.equal(editor.shared.trip.role,'editor')
+  assert.equal((await editor.db.trips.get('trip')).title,trip.title)
+  await editor.db.trips.update('trip',{title:'Вместе'})
+  await editor.push()
+  trip.title='Вместе'
+  await auth.companions('remove',member)
+  await assert.rejects(guest.download('trip','flight','ticket'),{status:403})
+  const removed=await fresh(guest)
+  assert.deepEqual(Object.keys(removed.shared),[])
+  for(const table of removed.db.tables)assert.equal(await table.count(),0)
   const second=await fresh()
   assert.deepEqual(await second.db.trips.get('trip'),trip)
   assert.deepEqual(await second.db.items.toArray(),items)

@@ -34,24 +34,46 @@ const send=async(url,init)=>{
 const auth=accountClient(origin,send)
 const flush=tripSync(origin,auth.session,send)
 const {save,load,push:pushChanges}=cabinetSync(db,auth,flush)
+const guest=new URLSearchParams(location.search).has('guest')
 async function boot(){
-  const email='cabinet@example.invalid'
+  const email=guest?'guest@example.invalid':'cabinet@example.invalid'
   const password='local-example-only'
   await auth.signup(email)
   if(link)await auth.confirm(email,link,password)
   await auth.login(email,password)
   const list=await auth.listTrips()
-  if(!list.length){
+  if(!guest&&!list.length){
     const t={id:'preview',title:'Стамбул в январе',destination:'Стамбул',startDate:'2027-01-03',endDate:'2027-01-09',notes:'',createdAt:1,updatedAt:1}
     await save(t)
     await save({...t,id:'archive',title:'Выходные в Казани',destination:'Казань',trashedAt:Date.now()})
   }
-  await load()
+  globalThis.__sandboxShared=await load()
   root.render(<HashRouter><Cabinet/></HashRouter>)
 }
 function Cabinet(){
  const {pathname}=useLocation()
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
+ async function access(action){
+   setBusy(true)
+   const tripId='preview'
+   try{
+     if(action==='join'){
+       await auth.companions('join',{token:pathname.slice('/join/'.length)})
+       location.replace('?guest=1&joined=1#/trips')
+       return
+     }
+     if(action==='invite'){
+       const {token}=await auth.companions('invite',{tripId,role:'viewer'})
+       location.assign('?guest=1#/join/'+token)
+       return
+     }
+     const {people}=await auth.companions('people',{tripId})
+     if(people.length!==1){setStatus('Нужен один тестовый участник');return}
+     await auth.companions(action,{tripId,userId:people[0].userId,...(action==='role'?{role:'editor'}:{})})
+     setStatus(action==='role'?'Гость может редактировать':'Доступ гостя отозван')
+   }catch{setStatus('Не удалось изменить доступ')}
+   finally{setBusy(false)}
+ }
  async function push(){
    setBusy(true)
    try{
@@ -61,6 +83,12 @@ function Cabinet(){
    finally{setBusy(false)}
  }
  return <><p>Локальная проверка. Только вымышленные данные. Перед перезагрузкой нажмите «Синхронизировать».</p>
+ <p>{guest?'Гость':'Владелец'} · <a href={guest?'?owner=1#/trips':'?guest=1#/trips'}>{guest?'Открыть кабинет владельца':'Открыть кабинет гостя'}</a></p>
+ {guest ? pathname.startsWith('/join/')&&<button className="btn" disabled={busy} onClick={()=>access('join')}>Принять приглашение</button> :
+ <fieldset disabled={busy}><legend>Тестовое путешествие в Стамбул</legend>
+ <button className="btn" onClick={()=>access('invite')}>Пригласить и перейти к гостю</button>
+ <button className="btn" onClick={()=>access('role')}>Разрешить редактирование</button>
+ <button className="btn" onClick={()=>access('remove')}>Отозвать доступ</button></fieldset>}
  <Link className="btn" to="/trips">Все путешествия</Link>
  <button className="btn" disabled={busy} onClick={push}>Синхронизировать</button>
  <p role="status">{status}</p>

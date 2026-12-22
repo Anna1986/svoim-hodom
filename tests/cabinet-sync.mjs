@@ -1,4 +1,4 @@
-// Isolated, single-user sandbox. Local state is rebuilt on every page load.
+// Isolated, multi-user sandbox. Local state is rebuilt on every page load.
 export function cabinetSync(db, auth, flush) {
   const versions = new Map(), attachments = new Map(), retries = new Map()
   async function save(data,kind='trip',deleted=false) {
@@ -21,6 +21,7 @@ export function cabinetSync(db, auth, flush) {
     do {
       const page=await auth.files(tripId,itemId,cursor)
       for(const meta of page.files){
+        if(attachments.has(meta.id)&&attachments.get(meta.id)!==itemId)throw Error("Duplicate file ID")
         const blob=await auth.download(tripId,itemId,meta.id)
         if(blob.size!==meta.size)throw Error('Size mismatch')
         await db.attachments.put({...meta,ownerId:itemId,ownerType:'item',blob:blob.slice(0,blob.size,meta.mime)})
@@ -31,11 +32,22 @@ export function cabinetSync(db, auth, flush) {
     }while(cursor)
   }
   async function load(){
-    for(const {id,trash} of await auth.listTrips()){
+    const shared=Object.create(null), trips=await auth.listTrips()
+    let after=''
+    do {
+      const page=await auth.companions('shared',{cursor:after})
+      trips.push(...page.trips)
+      if(page.next!==null && !(page.next>after))throw Error('Invalid shared cursor')
+      after=page.next
+    }while(after)
+    for(const {id,trash} of trips){
       let cursor=0,more=true
       while(more)more=await flush({tripId:id,cursor,operations:[]},async(_,page)=>{
+        if(page.role!=='owner')shared[id]={owner:page.owner,role:page.role}
         for(const row of page.changes){
           if(row.deleted)continue
+          const prior=versions.get(row.id)
+          if(prior && (prior.tripId!==id || prior.kind!==row.kind))throw Error('Duplicate record ID')
           const table=row.kind==='trip'?db.trips:db.items
           await table.put(row.data)
           versions.set(row.id,{revision:row.revision,serialized:JSON.stringify(row.data),kind:row.kind,tripId:id})
@@ -44,6 +56,7 @@ export function cabinetSync(db, auth, flush) {
         cursor=page.cursor
       })
     }
+    return shared
   }
   async function push(){
     for(const trip of await db.trips.toArray()){

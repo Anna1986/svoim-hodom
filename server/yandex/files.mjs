@@ -1,7 +1,7 @@
 import { ApiError, digest, requireInput } from './sync.mjs'
 import { session } from './auth.mjs'
 
-const maxBytes = 1024 * 1024
+export const maxBytes = 1792 * 1024 // 1.75 MiB, leaves room for double base64 and JSON
 const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value)
 
 export function objectStorage({ bucket, iamToken, send = fetch }) {
@@ -15,8 +15,26 @@ export function objectStorage({ bucket, iamToken, send = fetch }) {
     if (!response.ok) throw new Error('Object unavailable')
     if (method === 'GET') {
       const size = Number(response.headers.get('content-length'))
-      if (!size || size > maxBytes) throw new Error('Invalid object size')
-      return Buffer.from(await response.arrayBuffer())
+      if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes) throw new Error('Invalid object size')
+      // Bound actual data, even if the storage response misreports its size.
+      const reader = response.body?.getReader()
+      if (!reader) throw new Error('Empty object response')
+      const chunks = []
+      let total = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          total += value.byteLength
+          if (total > size || total > maxBytes) throw new Error('Invalid object size')
+          chunks.push(value)
+        }
+        if (total !== size) throw new Error('Invalid object size')
+        return Buffer.concat(chunks, total)
+      } finally {
+        await reader.cancel().catch(() => {})
+        reader.releaseLock()
+      }
     }
   }
 }
@@ -44,6 +62,11 @@ export async function fileRequest(store, objects, bearer, now, body, writing) {
     if (!current) throw new ApiError(404, 'not_found')
     const bytes = await objects('GET', current.key)
     if (bytes.length !== current.size || digest(bytes) !== current.hash) throw new Error('File mismatch')
+    // Recheck after network I/O, including membership revocation or logout.
+    const latest = await store(check)
+    if (!latest || latest.key !== current.key || latest.hash !== current.hash || latest.size !== current.size) {
+      throw new ApiError(403, 'forbidden')
+    }
     return { fileId, content: bytes.toString('base64') }
   }
   requireInput(typeof body.content === 'string' && body.content.length <= 4 * Math.ceil(maxBytes / 3))

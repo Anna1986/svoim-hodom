@@ -1,4 +1,4 @@
-import { fileRequest } from './files.mjs'
+import { fileRequest, maxBytes } from './files.mjs'
 import { auth, session } from './auth.mjs'
 import { ApiError, requireInput, sync } from './sync.mjs'
 
@@ -15,7 +15,7 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
       const route = /^\/v1\/(sync|signup|recover|confirm|login|logout|upload|download)$/.exec(event.path)?.[1]
       if (!route) return reply(404, { error: 'not_found' })
       const files = route === 'upload' || route === 'download'
-      const max = route === 'upload' ? 1400000 : 131072
+      const max = route === 'upload' ? 4 * Math.ceil(maxBytes / 3) + 4096 : 131072
       if (typeof event.body !== 'string' || Buffer.byteLength(event.body) > Math.ceil(max / 3) * 4) {
         return reply(413, { error: 'too_large' })
       }

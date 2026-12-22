@@ -5,7 +5,7 @@ SELECT
   (SELECT count(*) FROM auth.users WHERE email_confirmed_at IS NULL) AS unconfirmed,
   (SELECT count(*) FROM storage.objects WHERE bucket_id = 'files') AS files,
   (SELECT count(*) FROM storage.objects WHERE bucket_id = 'files'
-    AND (metadata->>'size' IS NULL OR (metadata->>'size')::bigint > 1048576)) AS check_file_size,
+    AND (metadata->>'size' IS NULL OR (metadata->>'size')::bigint > 1835008)) AS check_file_size,
   count(*) AS total_records,
   count(*) FILTER (WHERE kind NOT IN ('trip','item')) AS outside_trip_api,
   count(*) FILTER (WHERE deleted) AS tombstones,

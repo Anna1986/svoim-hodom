@@ -161,7 +161,7 @@ test('private attachment uses server keys, no overwrite and no read after revoca
   const { objectStorage } = await import('../server/yandex/files.mjs')
   const requests = []
   const objects = objectStorage({
-    bucket: 'test-bucket', iamToken: async () => 'synthetic', store: setup().store,
+    bucket: 'test-bucket', iamToken: async () => 'synthetic',
     send: async (url, init) => {
       requests.push(init.method)
       assert.match(url, /^https:\/\/storage\.yandexcloud\.net\/test-bucket\/attachments\/[a-f0-9]{64}$/)
@@ -302,4 +302,52 @@ test('mail budget failure prevents network; ambiguous delivery consumes reservat
   await assert.rejects(postbox({ ...options, store, send })(msg), { status: 429 })
   await assert.rejects(postbox({ ...options, store: () => { throw Error('offline') }, send })(msg), /offline/)
   assert.equal(calls, 1)
+})
+
+test('file transport covers largest existing attachment and bounds double base64', async () => {
+  const { store, sync } = setup()
+  const { maxBytes } = await import('../server/yandex/files.mjs')
+  const stored = new Map()
+  await sync('alice', [trip, item('item')])
+  const handler = createHandler(store, { limit: async () => true, clock: () => 100000,
+    objects: async (method, key, bytes) => {
+      if (method === 'PUT') stored.set(key, bytes)
+      else return stored.get(key)
+    }
+  })
+  const file = (route, fileId, content) => {
+    const body = Buffer.from(JSON.stringify({ tripId:'trip1',itemId:'item',fileId,content })).toString('base64')
+    return handler({ httpMethod:'POST',path:'/v1/'+route,headers:{Authorization:'Bearer '+bearer('alice')},
+      isBase64Encoded:true,body })
+  }
+  for (const [fileId,size] of [['existing',1296060],['limit',maxBytes]]) {
+    const data = Buffer.alloc(size, 65).toString('base64')
+    assert.ok(Buffer.byteLength(JSON.stringify({ body:Buffer.from(JSON.stringify({content:data})).toString('base64') })) < 3500000)
+    assert.equal((await file('upload',fileId,data)).statusCode,200)
+    assert.equal(JSON.parse((await file('download',fileId)).body).content,data)
+  }
+  assert.equal((await file('upload','oversize',Buffer.alloc(maxBytes+1).toString('base64'))).statusCode,400)
+  assert.equal(stored.size,2)
+})
+
+test('file download checks revocation during storage read and rejects incorrect object lengths', async () => {
+  const { store, sync, put } = setup()
+  const { objectStorage } = await import('../server/yandex/files.mjs')
+  const objects = objectStorage({bucket:'test-bucket',iamToken:async()=> 'synthetic',
+    send:async()=>new Response('extra',{headers:{'content-length':'1'}})})
+  await assert.rejects(objects('GET','a'.repeat(64)),/Invalid object size/)
+  await sync('alice',[trip,item('item')])
+  put('members/trip1','bob',{role:'viewer'})
+  const bytes=Buffer.from('test')
+  const api=createHandler(store,{clock:()=>100000,limit:async()=>true,
+    objects:async method=>{
+      if(method==='GET'){put('members/trip1','bob',undefined);return bytes}
+    }})
+  const call=(actor,route,content)=>api({httpMethod:'POST',path:'/v1/'+route,
+    headers:{Authorization:'Bearer '+bearer(actor)},
+    body:JSON.stringify({tripId:'trip1',itemId:'item',fileId:'file',content})})
+  assert.equal((await call('alice','upload',bytes.toString('base64'))).statusCode,200)
+  const denied=await call('bob','download')
+  assert.equal(denied.statusCode,403)
+  assert.equal(JSON.parse(denied.body).content,undefined)
 })

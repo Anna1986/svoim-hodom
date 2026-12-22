@@ -10,7 +10,7 @@ import {readCabinet} from '../../src/yandexCabinet.ts'
 const check=ok=>{if(!ok)throw Error('MISMATCH')}
 
 // Only shadow credentials and sessions in this invocation. Never delegate mutations.
-async function exercise(store,objects,user){
+export async function exercise(store,objects,user){
   const overlay=new Map()
   const shadow=work=>store(async tx=>{
     const pending=new Map()

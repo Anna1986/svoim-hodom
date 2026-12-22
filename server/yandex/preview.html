@@ -1,0 +1,58 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Своим ходом · Проверка переноса</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5fa;color:#182334;font:16px/1.5 system-ui,sans-serif}
+main{width:min(92%,680px);margin:7vh auto;overflow-wrap:anywhere}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#214bc4;font-size:18px;font-weight:700}
+header span{font-size:14px;color:#59677c;font-weight:500}section,details{padding:clamp(16px,4vw,30px);margin:16px 0;background:white;border-radius:20px}
+h1{font-size:clamp(24px,5vw,32px);line-height:1.2;letter-spacing:-.03em}p,small{color:#59677c}small{display:block;font-size:14px}
+input,button{padding:13px;border-radius:12px;font:inherit;width:100%;margin-top:10px;border:1px solid #8794a8}
+button{color:white;background:#214bc4;cursor:pointer;border:none;font-weight:600}button:disabled{opacity:.65}
+:focus-visible{outline:2px solid #182334;outline-offset:3px}summary{cursor:pointer;font-weight:650}li{margin:12px 0}ul{padding-left:20px}
+</style>
+<main><header>Своим ходом <span>Яндекс · Только просмотр</span></header>
+<section id="entry"><h1>Проверка переноса</h1><p>Открой свои путешествия из копии базы. Код из письма действует 15 минут и подходит для одного входа.</p>
+<form autocomplete="off"><label>Код из письма<input type="password" maxlength="32" required autocomplete="off"></label>
+<button>Открыть путешествия</button></form><div role="status" id="status"></div></section>
+<div id="result" hidden><h1 tabindex="-1">Мои путешествия</h1><div id="list"></div><button id="close">Закрыть просмотр</button></div></main>
+<script>
+const el=id=>document.getElementById(id),form=document.querySelector('form'),input=form.querySelector('input')
+function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+function render(trips){
+  const list=el('list')
+  list.replaceChildren()
+  for(const trash of [false,true]){
+    const group=trips.filter(t=>t.trash===trash)
+    add(list,'h2',(trash?'Корзина':'Активные')+' · '+group.length)
+    if(!group.length)add(list,'p','Здесь пока пусто')
+    for(const t of group){
+      const box=add(list,'details',''),summary=add(box,'summary',t.title||'Без названия')
+      add(summary,'small',[t.start,t.end].filter(Boolean).join(' — ')+' · Записей '+t.items.length)
+      if(!t.items.length)add(box,'p','Записей пока нет')
+      const ul=add(box,'ul','')
+      for(const i of t.items)add(add(ul,'li',i.title||'Без названия'),'small',[i.date,trash?'':'Вложений '+i.files].filter(Boolean).join(' · '))
+    }
+  }
+  el('entry').hidden=true;el('result').hidden=false;el('result').querySelector('h1').focus()
+}
+let timer,controller
+function reset(){
+  controller?.abort();clearTimeout(timer);el('list').replaceChildren();el('result').hidden=true
+  el('entry').hidden=false;el('status').textContent='';input.value='';input.focus()
+}
+el('close').onclick=reset
+window.addEventListener('pagehide',reset)
+form.onsubmit=async e=>{
+  e.preventDefault()
+  const code=input.value.trim(),button=form.querySelector('button'),status=el('status')
+  if(!/^[a-f0-9]{32}$/.test(code)){status.textContent='Скопируй все 32 символа кода.';return}
+  controller=new AbortController()
+  input.value='';button.disabled=true;status.textContent='Загружаем путешествия…'
+  try{
+    const r=await fetch('/',{method:'POST',body:code,credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal})
+    if(r.status===403){status.textContent='Код неверный, уже использован или истёк.';return}
+    if(!r.ok)throw Error()
+    render((await r.json()).trips);timer=setTimeout(reset,600000)
+  }catch{status.textContent='Не удалось загрузить данные. Запроси новый код в консоли.'}
+  finally{button.disabled=false}
+}
+</script></html>

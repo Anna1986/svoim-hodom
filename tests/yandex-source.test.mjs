@@ -106,6 +106,21 @@ test('prepare a separately writable candidate from the verified original, then r
   const backup=structuredClone(rows)
   await assert.rejects(candidateStore(db,id)(tx=>tx.get('trips','t')),/CANDIDATE_NOT_READY/)
   assert.deepEqual(await prepareCandidate(id,db,objects),summary)
+  const {preview}=await import("../server/yandex/preview.mjs")
+  let code,now=1000000
+  const pilot=preview(db,id,source.users[0].email,objects,async(to,pin)=>{assert.equal(to,source.users[0].email);code=pin},()=>now)
+  await assert.rejects(preview(db,id,"other@example.invalid",objects).identity(),/OWNER/)
+  assert.equal(await pilot.issue(),true)
+  assert.equal(await pilot.issue(),false)
+  assert.equal(await pilot.open("invalid"),null)
+  now+=900000
+  assert.equal(await pilot.open(code),null)
+  assert.equal(await pilot.issue(),true)
+  const pilotView=await pilot.open(code)
+  assert.equal(pilotView[0].title,"Synthetic trip")
+  assert.equal(pilotView[0].items[0].files,1)
+  assert.equal(await pilot.open(code),null)
+  assert.equal(rows.get("candidate/"+id+"/accounts:"+digest(source.users[0].email)).pendingActivation,true)
   const before=structuredClone(rows)
   const {verifyCabinets}=await import("../server/yandex/cabinet-check.mjs")
   assert.deepEqual(await verifyCabinets(db,id,objects),{accounts:1,trips:1,items:1,trash:0,files:1,trashFiles:0})
@@ -183,3 +198,4 @@ test('private cabinet check rejects HTTP and invalid snapshots before opening YD
     assert.equal(JSON.parse((await handler({...request,...args})).body).check,'PRIVATE_SNAPSHOT_REQUIRED')
   }
 })
+import {digest} from '../server/yandex/sync.mjs'

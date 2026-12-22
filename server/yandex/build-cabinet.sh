@@ -7,7 +7,12 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp package*.json {auth,candidate,companions,files,handler,import-accounts,rehearsal,store,sync}.mjs "$tmp/"
-cp cabinet-worker.mjs "$tmp/index.js"
+if [[ ${2:-} == preview ]]; then
+  cp preview-worker.mjs "$tmp/index.js"
+  cp preview.html preview.mjs mail-budget.mjs "$tmp/"
+else
+  cp cabinet-worker.mjs "$tmp/index.js"
+fi
 sed -E "s|../../src/(yandex[A-Za-z]+).ts|./\\1.mjs|g" cabinet-check.mjs >"$tmp/cabinet-check.mjs"
 for name in yandexAuth yandexCabinet yandexSync; do
   node --input-type=module -e 'import {stripTypeScriptTypes} from "node:module";import {readFileSync} from "node:fs";process.stdout.write(stripTypeScriptTypes(readFileSync(0,"utf8"),{mode:"transform"}))' <"../../src/$name.ts" >"$tmp/$name.mjs"

@@ -1,8 +1,15 @@
+import { mailBudget } from './mail-budget.mjs'
+
 // Configuration is server-owned. No recipient-provided redirect URL.
-export function postbox({ sender, origin, iamToken, send = fetch }) {
+export function postbox({ sender, origin, iamToken, store, clock, send = fetch }) {
   const site = new URL(origin)
   if (site.protocol !== 'https:' || site.origin !== origin || !sender) throw new Error('Invalid mail settings')
+  if (typeof store !== 'function') throw new Error('Mail budget storage required')
+  const reserve = mailBudget(store, { clock })
   return async ({ email, token, route }) => {
+    // Reserve before any external request. Never refund on failure, because
+    // acceptance may be ambiguous when a network response is lost.
+    await reserve()
     const url = new URL('/account/confirm', site)
     url.hash = new URLSearchParams({ token }).toString()
     const subject = route === 'signup' ? 'Подтверждение регистрации' : 'Восстановление пароля'

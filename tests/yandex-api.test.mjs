@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHandler } from '../server/yandex/handler.mjs'
 import { transactional, ydbStore } from '../server/yandex/store.mjs'
 import { ApiError, digest } from '../server/yandex/sync.mjs'
+import { mailBudget } from '../server/yandex/mail-budget.mjs'
 import { postbox } from '../server/yandex/postbox.mjs'
 
 const bearer = actor => actor.padEnd(43, '_')
@@ -135,7 +136,7 @@ test('registration, one-time confirmation, recovery, UUID continuity, session re
 
 test('email adapter uses the configured origin, with no external requests in tests', async () => {
   const send = postbox({ sender: 'from@example.invalid', origin: 'https://test.invalid',
-    iamToken: async () => 'synthetic',
+    iamToken: async () => 'synthetic', store: setup().store,
     send: async (url, init) => {
       assert.equal(new URL(url).hostname, 'postbox.cloud.yandex.net')
       const body = JSON.parse(init.body)
@@ -160,7 +161,7 @@ test('private attachment uses server keys, no overwrite and no read after revoca
   const { objectStorage } = await import('../server/yandex/files.mjs')
   const requests = []
   const objects = objectStorage({
-    bucket: 'test-bucket', iamToken: async () => 'synthetic',
+    bucket: 'test-bucket', iamToken: async () => 'synthetic', store: setup().store,
     send: async (url, init) => {
       requests.push(init.method)
       assert.match(url, /^https:\/\/storage\.yandexcloud\.net\/test-bucket\/attachments\/[a-f0-9]{64}$/)
@@ -266,4 +267,39 @@ test('YDB preserves API refusals after rollback without trusting database errors
   const databaseError = Object.assign(new Error('private'), { status: 403 })
   await assert.rejects(store(async () => { throw databaseError }),
     e => !(e instanceof ApiError) && e.cause === databaseError)
+})
+
+test('mail budget persists across instances and conservatively covers calendar boundaries', async () => {
+  const { store } = setup()
+  const day = 86400000
+  let now = 40 * day
+  const options = { clock: () => now, daily: 2, monthly: 3 }
+  await mailBudget(store, options)()
+  await mailBudget(store, options)()
+  await assert.rejects(mailBudget(store, options)(), { status: 429 })
+  now += day
+  await assert.rejects(mailBudget(store, options)(), { status: 429 })
+  now += day
+  await mailBudget(store, options)()
+  await assert.rejects(mailBudget(store, options)(), { status: 429 })
+  now += 30 * day
+  await mailBudget(store, options)()
+  now -= day
+  await assert.rejects(mailBudget(store, options)(), /Invalid mail budget state/)
+})
+
+test('mail budget failure prevents network; ambiguous delivery consumes reservation', async () => {
+  const { store } = setup()
+  const now = 41 * 86400000
+  const options = { sender: 'from@example.invalid', origin: 'https://test.invalid',
+    iamToken: async () => 'synthetic', clock: () => now }
+  assert.throws(() => postbox(options), /storage required/)
+  let calls = 0
+  const send = async () => { calls++; throw Error('lost reply') }
+  const msg = { email: 'a@example.invalid', token: 'test', route: 'signup' }
+  for (let i=0; i<149; i++) await mailBudget(store, { clock: () => now })()
+  await assert.rejects(postbox({ ...options, store, send })(msg), /lost reply/)
+  await assert.rejects(postbox({ ...options, store, send })(msg), { status: 429 })
+  await assert.rejects(postbox({ ...options, store: () => { throw Error('offline') }, send })(msg), /offline/)
+  assert.equal(calls, 1)
 })

@@ -88,6 +88,8 @@ test('worker does not accept HTTP routes or event-supplied credentials',async()=
 import {prepareCandidate,candidateStore} from '../server/yandex/candidate.mjs'
 import {transactional} from '../server/yandex/store.mjs'
 import {createHandler} from '../server/yandex/handler.mjs'
+import {readCabinet} from '../src/yandexCabinet.ts'
+import {tripSync} from '../src/yandexSync.ts'
 import {accountClient} from '../src/yandexAuth.ts'
 
 test('prepare a separately writable candidate from the verified original, then recover without changing backup',async()=>{
@@ -106,16 +108,25 @@ test('prepare a separately writable candidate from the verified original, then r
   assert.deepEqual(await prepareCandidate(id,db,objects),summary)
   let mail
   const api=createHandler(candidateStore(db,id),{limit:()=>true,objects,deliver:m=>{mail=m.token}})
-  const client=accountClient('https://demo.invalid',async(url,init)=>{
+  const send=async(url,init)=>{
     const r=await api({path:new URL(url).pathname,headers:init.headers,httpMethod:'POST',body:init.body})
     return Response.json(JSON.parse(r.body),{status:r.statusCode})
-  })
+  }
+  const client=accountClient('https://demo.invalid',send)
   const password='sample-only-123'
   await client.recover(source.users[0].email)
   await client.confirm(source.users[0].email,mail,password)
   await client.login(source.users[0].email,password)
   assert.deepEqual((await client.listTrips()).map(t=>t.id),['t'])
   assert.equal(await (await client.download('t','i','f')).text(),'abc')
+  const view=await readCabinet(client,tripSync('https://demo.invalid',client.session,send))
+  assert.equal(view.uid,uid)
+  assert.equal(view.profile.name,'Test')
+  assert.equal(view.records.get('t').row.data.title,'Synthetic trip')
+  assert.equal(view.records.get('i').tripId,'t')
+  assert.equal(await view.attachments.get('f').blob.text(),'abc')
+  const spoof=await api({path:'/v1/profile',httpMethod:'POST',headers:{authorization:'Bearer '+client.session().token},body:'{"uid":"other"}'})
+  assert.equal(spoof.statusCode,400)
   assert.deepEqual(await prepareCandidate(id,db,objects),summary)
   assert.equal((await client.listTrips()).length,1)
   for(const [k,v] of backup)assert.deepEqual(rows.get(k),v)

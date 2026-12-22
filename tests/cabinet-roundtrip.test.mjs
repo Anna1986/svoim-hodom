@@ -80,3 +80,31 @@ test('fresh cabinet loads bookings, budget and file bytes, restores trash and de
   assert.equal(await last.db.attachments.count(),0)
   assert.equal(await last.db.items.count(),1)
 })
+
+for(const fault of ['network','session','ownership','storage']){
+  test('cabinet load remains empty on '+fault+' failure',async t=>{
+    const db=new Dexie(crypto.randomUUID())
+    db.version(1).stores({trips:'id',items:'id,tripId',attachments:'id,ownerId'})
+    t.after(()=>db.delete())
+    let token='first'
+    const auth={
+      session:()=>({uid:'me',token}),profile:async()=>({name:null}),
+      listTrips:async()=>[{id:'t',trash:false}],companions:async()=>({trips:[],next:null}),
+      files:async()=>({files:[{id:'f',size:3}],next:null}),
+      download:async()=>{
+        if(fault==='network')throw Error('offline')
+        if(fault==='session')token='second'
+        return new Blob(['abc'])
+      }
+    }
+    const flush=async(_,commit)=>{
+      await commit('me',{owner:fault==='ownership'?'someone':'me',role:'owner',cursor:2,changes:[
+        {kind:'trip',id:'t',data:{id:'t'}},{kind:'item',id:'i',data:{id:'i',tripId:'t'}}
+      ]})
+      return false
+    }
+    if(fault==='storage')db.attachments.hook('creating',()=>{throw Error('disk full')})
+    await assert.rejects(cabinetSync(db,auth,flush).load(),new RegExp({network:'offline',session:'Session changed',ownership:'Trip access changed',storage:'disk full'}[fault]))
+    for(const table of db.tables)assert.equal(await table.count(),0)
+  })
+}

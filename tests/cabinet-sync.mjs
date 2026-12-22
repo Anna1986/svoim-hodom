@@ -1,3 +1,4 @@
+import {readCabinet} from '../src/yandexCabinet.ts'
 // Isolated, multi-user sandbox. Local state is rebuilt on every page load.
 export function cabinetSync(db, auth, flush) {
   const versions = new Map(), attachments = new Map(), retries = new Map()
@@ -32,31 +33,21 @@ export function cabinetSync(db, auth, flush) {
     }while(cursor)
   }
   async function load(){
-    const shared=Object.create(null), trips=await auth.listTrips()
-    let after=''
-    do {
-      const page=await auth.companions('shared',{cursor:after})
-      trips.push(...page.trips)
-      if(page.next!==null && !(page.next>after))throw Error('Invalid shared cursor')
-      after=page.next
-    }while(after)
-    for(const {id,trash} of trips){
-      let cursor=0,more=true
-      while(more)more=await flush({tripId:id,cursor,operations:[]},async(_,page)=>{
-        if(page.role!=='owner')shared[id]={owner:page.owner,role:page.role}
-        for(const row of page.changes){
-          if(row.deleted)continue
-          const prior=versions.get(row.id)
-          if(prior && (prior.tripId!==id || prior.kind!==row.kind))throw Error('Duplicate record ID')
-          const table=row.kind==='trip'?db.trips:db.items
-          await table.put(row.data)
-          versions.set(row.id,{revision:row.revision,serialized:JSON.stringify(row.data),kind:row.kind,tripId:id})
-          if(row.kind==='item'&&!trash)await loadFiles(id,row.id)
-        }
-        cursor=page.cursor
-      })
+    const snapshot=await readCabinet(auth,flush)
+    await db.transaction('rw',db.trips,db.items,db.attachments,async()=>{
+      snapshot.checkSession()
+      if(await db.trips.count()||await db.items.count()||await db.attachments.count())throw Error('Expected fresh sandbox')
+      for(const {row} of snapshot.records.values()){
+        await (row.kind==='trip'?db.trips:db.items).add(row.data)
+      }
+      await db.attachments.bulkAdd([...snapshot.attachments.values()])
+      snapshot.checkSession()
+    })
+    for(const {row,tripId} of snapshot.records.values()){
+      versions.set(row.id,{revision:row.revision,serialized:JSON.stringify(row.data),kind:row.kind,tripId})
     }
-    return shared
+    for(const file of snapshot.attachments.values())attachments.set(file.id,file.ownerId)
+    return snapshot.shared
   }
   async function push(){
     for(const trip of await db.trips.toArray()){

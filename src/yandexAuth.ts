@@ -85,6 +85,11 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
   }
   return {
     session, login, logout, confirm, listTrips, download, upload,
+    profile: async ():Promise<{name:string|null}> => {
+      const result=await authorized('profile',{})
+      if(result?.name!==null && typeof result?.name!=='string') throw new Error('Invalid profile')
+      return {name:result.name}
+    },
     files: (tripId:string,itemId:string,cursor='')=>authorized('files',{tripId,itemId,cursor}),
     detach: (tripId:string,itemId:string,fileId:string)=>authorized('detach',{tripId,itemId,fileId}),
     companions: (action: 'invite'|'join'|'revoke'|'shared'|'people'|'remove'|'role', fields:object={}) =>

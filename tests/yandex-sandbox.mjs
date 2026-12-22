@@ -1,4 +1,5 @@
 // Local demonstration only. No external API or database is used.
+import react from '@vitejs/plugin-react'
 import { createServer } from 'vite'
 import { createHandler } from '../server/yandex/handler.mjs'
 import { transactional } from '../server/yandex/store.mjs'
@@ -9,7 +10,7 @@ const store = transactional(run => run({
   range(scope, cursor, count) {
     return [...records].filter(([k]) => k.startsWith(scope + ':') && k > scope + ':' + cursor)
       .map(([k, value]) => [k.slice(scope.length + 1), value])
-      .sort(([a],[b]) => a.localeCompare(b)).slice(0, count)
+      .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).slice(0, count)
   },
   write(scope, key, value) {
     if (value === undefined) records.delete(scope + ':' + key)
@@ -20,13 +21,25 @@ let mailbox
 const api = createHandler(store, { deliver: async message => { mailbox = message.token }, limit: () => true })
 const origin = 'http://127.0.0.1:5187'
 const server = await createServer({
-  configFile: false, publicDir: false,
+  configFile: false, publicDir: 'public',
   server: { host: '127.0.0.1', port: 5187, strictPort: true, cors: false },
-  plugins: [{
+  plugins: [react(), {
+    name: 'isolated-local-cabinet',
+    enforce: 'pre',
+    transform(code,id) {
+      if(id.endsWith('/src/db.ts')) {
+        if(!code.includes("new Dexie('travel')")) throw Error('Review sandbox database binding')
+        return code.replace("new Dexie('travel')","new Dexie('sandbox-cabinet-' + crypto.randomUUID())")
+      }
+      if(id.endsWith('/src/supabase.ts')) return code.replace(/https:\/\/[^']+\.supabase\.co/g,'http://127.0.0.1:5187/disabled')
+    },
+  }, {
     name: 'local-yandex-api',
     configureServer(vite) {
       let serial = Promise.resolve()
       vite.middlewares.use((req, res, next) => {
+        res.setHeader('Content-Security-Policy', "connect-src 'self' ws://127.0.0.1:5187; img-src 'self' data: blob:; frame-src 'none'")
+        if(req.url.startsWith('/disabled')) return res.writeHead(403).end()
         if (!req.url.startsWith('/v1/')) return next()
         if (req.method !== 'POST' || req.headers.origin !== origin || req.headers.host !== '127.0.0.1:5187') {
           res.writeHead(403).end()
@@ -53,3 +66,4 @@ const server = await createServer({
 })
 await server.listen()
 console.log(origin + '/tests/yandex.html')
+console.log(origin + "/tests/cabinet.html")

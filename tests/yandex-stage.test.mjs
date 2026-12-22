@@ -36,3 +36,48 @@ test('interrupted staging resumes and never marks a partial snapshot',async()=>{
  const {id}=await stageSnapshot(source,store,storage)
  assert.ok(db.has('verified-stages:'+id))
 })
+
+import {transactional} from '../server/yandex/store.mjs'
+import {createHandler} from '../server/yandex/handler.mjs'
+import {accountClient} from '../src/yandexAuth.ts'
+import {tripSync} from '../src/yandexSync.ts'
+
+test('isolated cutover: recover imported identity, read trip and bytes, reject unrelated account',async()=>{
+  const {db,store,storage}=setup()
+  const {id}=await stageSnapshot(source,store,storage)
+  const prefix='staging/'+id+'/'
+  const original=structuredClone(db)
+  const rows=new Map([...db].filter(([k])=>k.startsWith(prefix)).map(([k,v])=>[k.slice(prefix.length),structuredClone(v)]))
+  const copy=transactional(run=>run({
+    get:(s,k)=>rows.get(s+':'+k),
+    write:(s,k,v)=>v===undefined?rows.delete(s+':'+k):rows.set(s+':'+k,v),
+    range:(s,k,n)=>[...rows].filter(([key])=>key.startsWith(s+':')&&key>s+':'+k)
+      .sort().slice(0,n).map(([key,v])=>[key.slice(s.length+1),v])
+  }))
+  const mail=new Map()
+  const api=createHandler(copy,{limit:()=>true,objects:storage,deliver:m=>mail.set(m.email,m.token)})
+  const origin='https://demo.invalid'
+  const send=async(url,init)=>{
+    const r=await api({path:new URL(url).pathname,headers:init.headers,httpMethod:'POST',body:init.body})
+    return Response.json(JSON.parse(r.body),{status:r.statusCode})
+  }
+  const client=accountClient(origin,send), email=source.users[0].email, password='sample-only-123'
+  await client.recover(email)
+  await client.confirm(email,mail.get(email),password)
+  await client.login(email,password)
+  assert.deepEqual((await client.listTrips()).map(t=>t.id),['t'])
+  const request={tripId:'t',cursor:0,operations:[]}
+  await tripSync(origin,client.session,send)(request,async(_,page)=>{
+    assert.equal(page.owner,uid)
+    assert.deepEqual(page.changes.map(r=>r.id).sort(),['i','t'])
+  })
+  assert.equal((await client.files('t','i')).files.length,1)
+  assert.equal(await (await client.download('t','i','f')).text(),'abc')
+  const other=accountClient(origin,send), address='other@example.invalid'
+  await other.signup(address)
+  await other.confirm(address,mail.get(address),password)
+  await other.login(address,password)
+  assert.deepEqual(await other.listTrips(),[])
+  await assert.rejects(other.download('t','i','f'),{status:403})
+  assert.deepEqual(db,original)
+})

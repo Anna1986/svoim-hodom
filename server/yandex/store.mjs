@@ -1,3 +1,5 @@
+import { ApiError } from './sync.mjs'
+
 // Buffer writes until the last read. A failed operation discards the entire
 // batch, including receipts. Keep this state inside the SDK retry callback.
 export function transactional(driver) {
@@ -33,7 +35,7 @@ export function transactional(driver) {
 }
 
 export function ydbStore(sql) {
-  return transactional(run => sql.begin({ isolation: 'serializableReadWrite' }, tx => run({
+  const execute = transactional(run => sql.begin({ isolation: 'serializableReadWrite' }, tx => run({
     async get(scope, key) {
       const [rows] = await tx`SELECT payload FROM travel_sync
         WHERE scope_id = ${scope} AND row_id = ${key}`
@@ -54,4 +56,16 @@ export function ydbStore(sql) {
       }
     },
   })))
+  // @ydbjs/query wraps non-retryable callback errors after rollback.
+  // Only restore our own API errors. Database errors remain unavailable.
+  return async work => {
+    try {
+      return await execute(work)
+    } catch (error) {
+      if (error?.message === 'Transaction failed.' && error.cause instanceof ApiError) {
+        throw error.cause
+      }
+      throw error
+    }
+  }
 }

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHandler } from '../server/yandex/handler.mjs'
-import { transactional } from '../server/yandex/store.mjs'
-import { digest } from '../server/yandex/sync.mjs'
+import { transactional, ydbStore } from '../server/yandex/store.mjs'
+import { ApiError, digest } from '../server/yandex/sync.mjs'
 import { postbox } from '../server/yandex/postbox.mjs'
 
 const bearer = actor => actor.padEnd(43, '_')
@@ -250,4 +250,20 @@ test('limiter blocks requests before database or email access', async () => {
   for (const path of ['/v1/recover', '/v1/upload', '/v1/sync']) {
     assert.equal((await handler({ path, httpMethod: 'POST', body: '{}' })).statusCode, 429)
   }
+})
+
+test('YDB preserves API refusals after rollback without trusting database errors', async () => {
+  const store = ydbStore({
+    async begin(_, callback) {
+      try { return await callback() }
+      catch (cause) { throw new Error('Transaction failed.', { cause }) }
+    },
+  })
+  for (const status of [401, 403, 409]) {
+    const refusal = new ApiError(status, 'refusal')
+    await assert.rejects(store(async () => { throw refusal }), e => e === refusal)
+  }
+  const databaseError = Object.assign(new Error('private'), { status: 403 })
+  await assert.rejects(store(async () => { throw databaseError }),
+    e => !(e instanceof ApiError) && e.cause === databaseError)
 })

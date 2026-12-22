@@ -1,10 +1,10 @@
 // Experimental transport. Not selected by the production Supabase client.
-type Identity = { uid: string; token: string }
-type Change = { id: string; kind: 'trip' | 'item'; deleted: boolean; data: Record<string, unknown> }
-type Operation = { key: string; base: number } & ((Change & { deleted: false }) | { kind: 'item'; id: string; deleted: true; data?: never })
+export type Identity = { uid: string; token: string }
+export type Change = { id: string; kind: 'trip' | 'item'; deleted: boolean; data: Record<string, unknown> }
+export type Operation = { key: string; base: number } & ((Change & { deleted: false }) | { kind: 'item'; id: string; deleted: true; data?: never })
 type RequestPage = { tripId: string; cursor: number; operations: Operation[] }
 type Receipt = { key: string; revision: number }
-type ResponsePage = {
+export type ResponsePage = {
   tripId: string; owner: string; role: 'owner' | 'editor' | 'viewer'
   cursor: number; more: boolean; changes: (Change & { revision: number })[]
   acknowledgements: Receipt[]

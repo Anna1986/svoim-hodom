@@ -14,7 +14,7 @@ export function postbox({ sender, origin, iamToken, store, clock, send = fetch }
     url.hash = new URLSearchParams({ token }).toString()
     const subject = route === 'signup' ? 'Подтверждение регистрации' : 'Восстановление пароля'
     const result = await send('https://postbox.cloud.yandex.net/v2/email/outbound-emails', {
-      method: 'POST', signal: AbortSignal.timeout(8000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json', 'X-YaCloud-SubjectToken': await iamToken() },
       body: JSON.stringify({
         FromEmailAddress: sender, Destination: { ToAddresses: [email] },

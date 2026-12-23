@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { ocrLanguageFiles, serviceWorker } from './vite.config'
 
 // Separate entry and dependency graph. The production config has no provider toggle.
+const timestamp = process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH)*1000 : Date.now()
 const modules = {
   sync: 'sync.ts', members: 'members.ts', explore: 'explore.ts', backup: 'backup.ts',
   analytics: 'disabled.tsx', admin: 'disabled.tsx', eventMembers: 'disabled.tsx',
@@ -17,11 +18,11 @@ const modules = {
 export default defineConfig({
   base: '/',
   build: { rolldownOptions: { output: { minify: { compress: { dropConsole: true } } } }, outDir: 'dist-yandex' },
-  define: { __YANDEX_TEST__: true, __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
+  define: { __YANDEX_TEST__: true, __BUILD_TIME__: JSON.stringify(new Date(timestamp).toISOString()) },
   resolve: { alias: Object.entries(modules).map(([key, file]) => ({
     find: new RegExp('^\\.{1,2}/' + key + '$'), replacement: resolve('src/yandex', file),
   })) },
-  plugins: [react(), ocrLanguageFiles(), serviceWorker(), {
+  plugins: [react(), ocrLanguageFiles(), serviceWorker(timestamp), {
     name: 'isolated-yandex-client',
     transformIndexHtml: { order: 'pre', handler(html) {
       return html.replace('/src/main.tsx', '/src/yandex/main.tsx')

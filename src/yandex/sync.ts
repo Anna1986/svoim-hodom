@@ -16,7 +16,7 @@ const origin=local?'https://loopback.invalid':location.origin
 const send:typeof fetch=(url,init)=>{
   const target=new URL(String(url))
   if (target.origin!==origin || !target.pathname.startsWith('/v1/')) throw Error('Unexpected endpoint')
-  return fetch(target.pathname,{...init,signal:AbortSignal.timeout(20000)})
+  return fetch(target.pathname,{...init,credentials:location.hostname.endsWith('.localhost')?'same-origin':'omit',signal:AbortSignal.timeout(20000)})
 }
 export const account=accountClient(origin,send)
 const flush=tripSync(origin,account.session,send)

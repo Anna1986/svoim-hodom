@@ -1,0 +1,238 @@
+import {createHash,randomUUID} from 'node:crypto'
+
+export const hash=data=>createHash('sha256').update(data).digest('hex')
+export function ensure(condition,code){if(!condition)throw new Stop(code)}
+export class Stop extends Error {}
+const rm='https://resource-manager.api.cloud.yandex.net/resource-manager/v1'
+const funcs='https://serverless-functions.api.cloud.yandex.net/functions/v1'
+const storage='https://storage.api.cloud.yandex.net/storage/v1/buckets'
+const urls={folders:rm+'/folders',serviceAccounts:'https://iam.api.cloud.yandex.net/iam/v1/serviceAccounts',
+  databases:'https://ydb.api.cloud.yandex.net/ydb/v1/databases',functions:funcs+'/functions',
+  versions:funcs+'/versions',buckets:storage}
+const id=value=>{ensure(typeof value==='string'&&/^[a-z0-9-]{6,64}$/.test(value),'INVALID_RESOURCE_ID');return value}
+export const nameFor=cloud=>'sh-test-'+hash('sh43-'+id(cloud)).slice(0,14)
+export const originFor=cloud=>'https://'+nameFor(cloud)+'.localhost:5443'
+export function emailSettings(sender,recipients){
+  const valid=email=>typeof email==='string' && /^[a-z0-9._+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,30}$/i.test(email) && email.length<=254
+  ensure(valid(sender)&&sender.split('@')[1].startsWith('sh-test.')&&recipients.length===2&&
+    recipients.every(valid)&&new Set([sender,...recipients].map(e=>e.toLowerCase())).size===3,'TEST_ADDRESSES_REQUIRED')
+  return {TEST_SENDER:sender,TEST_RECIPIENTS:recipients.join(',')}
+}
+
+// All remote calls use fixed HTTPS service origins. Never print a request,
+// credential, URL query, operation payload or provider error to the terminal.
+export function apiClient(token,send=fetch){
+  return async function request(url,{method='GET',body,key,optional=false,binary=false,anonymous=false}={}){
+    const headers=anonymous?{}:{Authorization:'Bearer '+token()}
+    if(key)headers['Idempotency-Key']=key
+    if(Buffer.isBuffer(body)){
+      headers['If-None-Match']='*'
+      headers['Content-Type']='application/zip'
+    }else if(body!==undefined){
+      headers['Content-Type']='application/json'
+      body=JSON.stringify(body)
+    }
+    let r
+    try{r=await send(url,{method,headers,body,signal:AbortSignal.timeout(45000),redirect:'error'})}
+    catch{throw new Stop('NETWORK_OR_TIMEOUT')}
+    if(anonymous){await r.body?.cancel();return r.status}
+    if(optional&&r.status===404)return null
+    ensure(r.ok,'HTTP_'+r.status)
+    if(binary){
+      ensure(Number(r.headers.get('content-length'))<=20000000,'STATIC_TOO_LARGE')
+      return Buffer.from(await r.arrayBuffer())
+    }
+    if(Buffer.isBuffer(body))return true
+    return r.json()
+  }
+}
+
+export async function deploy({cloud,mode,budget,mail,state,save,request,site,api,
+  now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
+  const name=nameFor(cloud),origin=originFor(cloud)
+  ensure(['Plan','Prepare','Apply','Start'].includes(mode),'ACTION')
+  ensure(api.length>0&&Math.ceil(api.length/3)*4<3400000&&site.length>0&&site.length<=20000000,'PACKAGE_SIZE')
+  const write=['Prepare','Apply'].includes(mode)
+  const folderUrl=urls.folders
+  const page=async(url,field)=>{
+    const result=[]
+    let cursor=''
+    for(let i=0;i<100;i++){
+      const out=await request(url+(url.includes('?')?'&':'?')+'pageSize=100'+(cursor?'&pageToken='+encodeURIComponent(cursor):''))
+      ensure(Array.isArray(out[field]??[]),'INVALID_LIST')
+      result.push(...(out[field]??[]))
+      if(!out.nextPageToken)return result
+      ensure(cursor!==out.nextPageToken,'INVALID_PAGE_TOKEN')
+      cursor=out.nextPageToken
+    }
+    throw new Stop('TOO_MANY_PAGES')
+  }
+  const bindings=async url=>{
+    const rows=await page(url+':listAccessBindings','accessBindings')
+    ensure(!rows.some(r=>r.subject?.type==='system'||['allUsers','allAuthenticatedUsers'].includes(r.subject?.id)),'PUBLIC_BINDING')
+    return rows
+  }
+  if(state.cloud)ensure(state.cloud===cloud&&state.name===name&&state.site===hash(site)&&state.api===hash(api),'STATE_OR_KIT_MISMATCH')
+  if(write||mode==='Start'){
+    ensure(Number.isSafeInteger(budget)&&budget>0&&budget<=10000,'EXPLICIT_BUDGET_REQUIRED')
+    if(state.cloud)ensure(state.budget===budget&&state.end>now(),'APPROVAL_EXPIRED_OR_CHANGED')
+    if(mode==='Apply')ensure(state.prepared && mail,'RUN_PREPARE_AND_VERIFY_DNS_FIRST')
+  }
+  if(mode==='Start')ensure(state.prepared&&state.ids?.version,'APPLY_FIRST')
+  if(mode==='Apply')emailSettings(mail.sender,mail.recipients)
+  await bindings(rm+'/clouds/'+cloud)
+  const existing=(await page(folderUrl+'?cloudId='+cloud,'folders')).filter(r=>r.name===name)
+  const bucketUrl=storage+'/'+name
+  const bucket=await request(bucketUrl+'?view=VIEW_FULL',{optional:true})
+  const checkOwner=(obj,k)=>ensure(state.ops?.[k] &&
+    (k==='buckets'?obj.tags?.some(t=>t.key==='sh43'&&t.value===state.mark):obj.labels?.sh43===state.mark)
+    && obj.name===name && (k==='folders'?obj.cloudId===cloud:obj.folderId===state.ids.folders)
+    && (!state.ids[k]||state.ids[k]===(k==='buckets'?obj.name:obj.id)),'FOREIGN_OR_CHANGED_'+k)
+  if(existing.length){ensure(existing.length===1,'AMBIGUOUS_FOLDER');checkOwner(existing[0],'folders')}
+  if(bucket)checkOwner(bucket,'buckets')
+  if(mode==='Plan'&&!existing.length){ensure(!state.cloud,'MISSING_FOLDER');return {name,origin}}
+  if(!state.cloud){
+    ensure(mode==='Prepare','NO_LOCAL_STATE')
+    Object.assign(state,{cloud,name,mark:randomUUID(),budget,end:now()+86400000,site:hash(site),api:hash(api),ops:{},ids:{}})
+    save()
+  }
+  async function perform(label,url,body,method='POST'){
+    ensure(write&&now()<state.end,'READ_ONLY_OR_EXPIRED')
+    let op=state.ops[label]
+    const fingerprint=hash(JSON.stringify([url,body,method]))
+    if(!op){
+      op=state.ops[label]={key:randomUUID(),fingerprint}
+      save()
+    }
+    ensure(op.fingerprint===fingerprint,'CHANGED_INPUT_'+label)
+    let value
+    if(!op.id){
+      ensure(!op.submitted||now()-op.submitted<300000,'UNCERTAIN_OPERATION_'+label)
+      if(!op.submitted){op.submitted=now();save()}
+      value=await request(url,{method,body,key:op.key})
+      op.id=id(value.id)
+      save()
+    }
+    for(let i=0;i<=150;i++){
+      if(value?.done){
+        ensure(!value.error&&value.response,'OPERATION_FAILED_'+label)
+        op.done=true
+        save()
+        return value.response
+      }
+      if(i===150)break
+      await sleep(2000)
+      value=await request('https://operation.api.cloud.yandex.net/operations/'+op.id)
+      ensure(value.id===op.id,'OPERATION_MISMATCH')
+    }
+    throw new Stop('OPERATION_PENDING_'+label)
+  }
+  async function resource(k,rows,fields){
+    progress(k)
+    ensure(rows.length<=1,'UNEXPECTED_RESOURCES_'+k)
+    let row=rows[0]
+    if(!row){
+      ensure(!state.ids[k]&&!state.ops[k]?.done,'MISSING_'+k)
+      if(!write)return null
+    }
+    if(row){
+      checkOwner(row,k)
+      ensure(state.ops[k]?.id,'UNCERTAIN_OPERATION_'+k)
+    }
+    if(!row||!state.ops[k]?.done){
+      ensure(write,'PENDING_'+k)
+      const marker=k==='buckets'?{tags:[{key:'sh43',value:state.mark}]}:{labels:{sh43:state.mark}}
+      const result=await perform(k,urls[k],{name,...fields,...marker})
+      const path=k==='buckets'?bucketUrl+'?view=VIEW_FULL':urls[k]+'/'+id(result.id)
+      row=await request(path)
+      checkOwner(row,k)
+    }
+    if(write){state.ids[k]=id(k==='buckets'?name:row.id);save()}
+    return row
+  }
+  const folder=await resource('folders',existing,{cloudId:cloud})
+  ensure(folder?.status==='ACTIVE','FOLDER_INACTIVE')
+  const folderId=id(folder.id)
+  const target=folderUrl+'/'+folderId
+  const folderRoles=await bindings(target)
+  const listed={}
+  for(const k of ['serviceAccounts','databases','functions']){
+    listed[k]=await page(urls[k]+'?folderId='+folderId,k)
+    ensure(listed[k].length<=1,'UNEXPECTED_RESOURCES_'+k)
+    for(const row of listed[k])checkOwner(row,k)
+  }
+  const buckets=await page(storage+'?folderId='+folderId,'buckets')
+  ensure(buckets.length<=1&&buckets.every(r=>r.name===name&&bucket),'UNEXPECTED_BUCKET')
+  const sa=await resource('serviceAccounts',listed.serviceAccounts,{folderId})
+  const db=await resource('databases',listed.databases,{folderId,locationId:'ru-central1',
+    serverlessDatabase:{enableThrottlingRcuLimit:true,throttlingRcuLimit:'50',provisionedRcuLimit:'0',storageSizeLimit:'1073741824'}})
+  const b=await resource('buckets',bucket?[bucket]:[],{folderId,defaultStorageClass:'STANDARD',maxSize:'1073741824',
+    anonymousAccessFlags:{read:false,list:false,configRead:false}})
+  const fn=await resource('functions',listed.functions,{folderId})
+  if(fn)await bindings(urls.functions+'/'+id(fn.id))
+  let bucketRoles=[]
+  if(b){
+    ensure(['list','read','configRead'].every(k=>b.anonymousAccessFlags?.[k]===false)&&
+      !b.acl?.grants?.some(g=>g.grantType!=='GRANT_TYPE_ACCOUNT')&&Number(b.maxSize)===1073741824,'BUCKET_UNSAFE')
+    bucketRoles=await bindings(bucketUrl)
+  }
+  if(db){
+    const limits=db.serverlessDatabase
+    ensure(db.status==='RUNNING'&&limits?.enableThrottlingRcuLimit&&Number(limits.throttlingRcuLimit)===50&&
+      Number(limits.provisionedRcuLimit??0)===0&&Number(limits.storageSizeLimit)===1073741824,'YDB_LIMITS_OR_STATUS')
+    const endpoint=new URL(db.endpoint)
+    ensure(endpoint.protocol==='grpcs:'&&endpoint.hostname.endsWith('.yandexcloud.net')&&
+      !endpoint.username&&!endpoint.password&&new RegExp('^/ru-central1/[a-z0-9-]+/'+id(db.id)+'$').test(endpoint.searchParams.get('database')),'YDB_ENDPOINT')
+  }
+  const versions=fn?await page(urls.versions+'?functionId='+id(fn.id),'versions'):[]
+  ensure(versions.length<=1&&versions.every(v=>v.id===state.ids.version ||
+    (state.ops.version&&!state.ids.version&&v.description===state.mark)),'FOREIGN_VERSION')
+  if(mode==='Plan')return {name,origin,folderId}
+  ensure(sa&&db&&b&&fn,'INCOMPLETE')
+  const roles=async(label,url,rows,expected,method)=>{
+    const current=rows.filter(r=>r.subject?.id===sa.id).map(r=>r.roleId)
+    ensure(current.every(role=>expected.includes(role)),'UNEXPECTED_ROLE')
+    if(expected.every(role=>current.includes(role))&&(!state.ops[label]||state.ops[label].done))return
+    ensure(!state.ops[label]?.done,'REMOVED_ROLE')
+    await perform(label,url+':updateAccessBindings',{accessBindingDeltas:expected.map(roleId=>({
+      action:'ADD',accessBinding:{roleId,subject:{type:'serviceAccount',id:id(sa.id)}}}))},method)
+  }
+  // Schema DDL and writes are restricted to the new single-database folder.
+  await roles('data',target,folderRoles,['ydb.editor','postbox.sender'],'POST')
+  await roles('objects',bucketUrl,bucketRoles,['storage.uploader'],'PATCH')
+  const object='https://storage.yandexcloud.net/'+name+'/release/'+state.site+'.zip'
+  let remote=await request(object,{binary:true,optional:true})
+  if(!remote){
+    ensure(write&&!state.prepared&&now()<state.end,'STATIC_MISSING')
+    await request(object,{method:'PUT',body:site})
+    remote=await request(object,{binary:true})
+  }
+  ensure(hash(remote)===state.site,'STATIC_MISMATCH')
+  ensure([401,403].includes(await request(object,{anonymous:true})),'PUBLIC_OBJECT')
+  if(mode==='Prepare'){state.prepared=true;save();return {name,origin,folderId}}
+  ensure(now()<state.end,'EXPIRED')
+  if(mode==='Apply'){
+    const environment={TEST_MODE:'synthetic-only',TEST_ORIGIN:origin,TEST_END:String(state.end),
+      TEST_BUCKET:name,TEST_YDB:db.endpoint,...emailSettings(mail.sender,mail.recipients)}
+    ensure(Buffer.byteLength(JSON.stringify(environment))<4000,'ENVIRONMENT_TOO_LARGE')
+    const versionBody={functionId:fn.id,description:state.mark,runtime:'nodejs22',entrypoint:'index.handler',
+      resources:{memory:'536870912'},executionTimeout:'30s',serviceAccountId:sa.id,concurrency:'1',
+      logOptions:{disabled:true},environment,content:api.toString('base64')}
+    if(!state.ids.version){
+      ensure(!versions.length||state.ops.version?.id,'UNCERTAIN_VERSION')
+      const v=await perform('version',urls.versions,versionBody)
+      state.ids.version=id(v.id);save()
+    }else ensure(state.ops.version.fingerprint===hash(JSON.stringify([urls.versions,versionBody,'POST'])),'CHANGED_VERSION')
+  }
+  if(versions.length===0&&mode==='Start')throw new Stop('MISSING_VERSION')
+  const v=await request(urls.versions+'/'+id(state.ids.version))
+  ensure(v.status==='ACTIVE'&&v.functionId===fn.id&&v.description===state.mark&&v.serviceAccountId===sa.id&&v.logOptions?.disabled===true,'VERSION_NOT_READY')
+  ensure(now()<state.end,'EXPIRED')
+  const url='https://functions.yandexcloud.net/'+fn.id+'?integration=raw'
+  const invoke=(path,body,session='')=>request(url,{method:'POST',body:{format:'sh-private-v1',origin,path,body,session}})
+  const denied=await request(url,{method:'POST',anonymous:true,body:{}})
+  ensure([401,403].includes(denied),'PUBLIC_INVOKE')
+  ensure((await invoke('/v1/health','{}')).statusCode===200,'DATABASE_CHECK_FAILED')
+  ensure((await invoke('/v1/sync','{}')).statusCode===401,'SESSION_CHECK_FAILED')
+  return {origin,folderId,invoke}
+}

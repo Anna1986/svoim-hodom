@@ -31,6 +31,7 @@ function fixture(){
       if(opts.disconnect){opts.disconnect=false;throw Error('offline')}
       return ops.get(tail)
     }
+    if(path.includes('/buckets/')&&(path.endsWith(':listAccessBindings')||path.endsWith(':updateAccessBindings')))assert.match(path,/\/buckets\/realbucketid123:/)
     if(path.endsWith(':listAccessBindings'))return {accessBindings:path.includes('/clouds/')?opts.cloudACL:perms.get(path.split(':')[0])??[]}
     if(method==='GET'){
       if(tail in rows)return {[tail]:rows[tail]}
@@ -46,6 +47,7 @@ function fixture(){
       const id=tail.toLowerCase()+'123456'
       response={...body,id,status:tail==='databases'?'RUNNING':'ACTIVE'}
       if(tail==='databases')response.endpoint='grpcs://ydb.serverless.yandexcloud.net:2135/?database=/ru-central1/project/'+id
+      if(tail==='buckets')response.resourceId='realbucketid123'
       rows[tail].push(response)
     }
     writes.push(tail)
@@ -154,3 +156,5 @@ test('no token on anonymous probes, no redirect, no overwrite, provider detail s
     assert.throws(()=>emailSettings(mail.sender,recipients))
   assert.throws(()=>emailSettings('sender@example.invalid',mail.recipients))
 })
+
+test('missing bucket IAM resource ID fails closed',async()=>{const f=fixture();await f.run('Prepare');delete f.rows.buckets[0].resourceId;const before=f.writes.length;await assert.rejects(f.run('Prepare'),/INVALID_RESOURCE_ID/);assert.equal(f.writes.length,before)})

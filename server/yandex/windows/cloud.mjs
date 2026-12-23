@@ -169,12 +169,15 @@ export async function deploy({cloud,mode,budget,mail,state,save,request,site,api
   const b=await resource('buckets',bucket?[bucket]:[],{folderId,defaultStorageClass:'STANDARD',maxSize:'1073741824',
     anonymousAccessFlags:{read:false,list:false,configRead:false}})
   const fn=await resource('functions',listed.functions,{folderId})
-  if(fn)await bindings(urls.functions+'/'+id(fn.id))
-  let bucketRoles=[]
+  if(fn){progress('function-access');await bindings(urls.functions+'/'+id(fn.id))}
+  let bucketRoles=[],bucketIamUrl
   if(b){
     ensure(['list','read','configRead'].every(k=>b.anonymousAccessFlags?.[k]===false)&&
       !b.acl?.grants?.some(g=>g.grantType!=='GRANT_TYPE_ACCOUNT')&&Number(b.maxSize)===1073741824,'BUCKET_UNSAFE')
-    bucketRoles=await bindings(bucketUrl)
+    // IAM methods address the provider resourceId, not the S3 bucket name.
+    bucketIamUrl=storage+'/'+id(b.resourceId)
+    progress('bucket-access')
+    bucketRoles=await bindings(bucketIamUrl)
   }
   if(db){
     const limits=db.serverlessDatabase
@@ -184,6 +187,7 @@ export async function deploy({cloud,mode,budget,mail,state,save,request,site,api
     ensure(endpoint.protocol==='grpcs:'&&endpoint.hostname.endsWith('.yandexcloud.net')&&
       !endpoint.username&&!endpoint.password&&new RegExp('^/ru-central1/[a-z0-9-]+/'+id(db.id)+'$').test(endpoint.searchParams.get('database')),'YDB_ENDPOINT')
   }
+  progress('function-versions')
   const versions=fn?await page(urls.versions+'?functionId='+id(fn.id),'versions'):[]
   ensure(versions.length<=1&&versions.every(v=>v.id===state.ids.version ||
     (state.ops.version&&!state.ids.version&&v.description===state.mark)),'FOREIGN_VERSION')
@@ -199,8 +203,10 @@ export async function deploy({cloud,mode,budget,mail,state,save,request,site,api
   }
   // Schema DDL and writes are restricted to the new single-database folder.
   await roles('data',target,folderRoles,['ydb.editor','postbox.sender'],'POST')
-  await roles('objects',bucketUrl,bucketRoles,['storage.uploader'],'PATCH')
+  progress('bucket-role')
+  await roles('objects',bucketIamUrl,bucketRoles,['storage.uploader'],'PATCH')
   const object='https://storage.yandexcloud.net/'+name+'/release/'+state.site+'.zip'
+  progress('static-object')
   let remote=await request(object,{binary:true,optional:true})
   if(!remote){
     ensure(write&&!state.prepared&&now()<state.end,'STATIC_MISSING')

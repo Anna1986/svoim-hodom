@@ -201,19 +201,30 @@ export interface Attachment {
 
 /* ---------------- База ---------------- */
 
-export const db = new Dexie('travel') as Dexie & {
+type TravelDB = Dexie & {
   trips: EntityTable<Trip, 'id'>
   items: EntityTable<Item, 'id'>
   docs: EntityTable<Doc, 'id'>
   attachments: EntityTable<Attachment, 'id'>
 }
 
-db.version(1).stores({
+export let db = new Dexie('travel') as TravelDB
+const schema = {
   trips: 'id, startDate',
   items: 'id, tripId, category, startDate',
   docs: 'id, kind',
   attachments: 'id, ownerId',
-})
+}
+db.version(1).stores(schema)
+
+// Called once by the separate test entry point, before mounting any page.
+// Account changes require a full reload so stale callbacks cannot reach another DB.
+export function openTestDatabase(name: string) {
+  if (db.isOpen() || db.name !== 'travel') throw Error('Database already bound')
+  db = new Dexie('travel-yandex-test:' + name) as TravelDB
+  db.version(1).stores({ ...schema, queue: '++seq,tripId,key', versions: 'id', grants: 'id' })
+  return db
+}
 
 export function newId(): string {
   return crypto.randomUUID()

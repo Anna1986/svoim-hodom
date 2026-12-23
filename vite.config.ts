@@ -12,7 +12,7 @@ const ocrLanguages = Object.fromEntries(['eng', 'rus'].map((lang) => [
   `node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`,
 ]))
 
-function ocrLanguageFiles(): Plugin {
+export function ocrLanguageFiles(): Plugin {
   return {
     name: 'ocr-language-files',
     configureServer(server) {
@@ -61,7 +61,7 @@ function publicHome(): Plugin {
 }
 
 /** Собирает sw.js со списком всех файлов приложения — чтобы оно работало офлайн. */
-function serviceWorker(): Plugin {
+export function serviceWorker(): Plugin {
   return {
     name: 'service-worker',
     apply: 'build',
@@ -82,6 +82,6 @@ function serviceWorker(): Plugin {
 // base: './' — относительные пути, чтобы сайт работал на GitHub Pages по адресу /SUP/
 export default defineConfig({
   plugins: [publicHome(), react(), ocrLanguageFiles(), analyticsFrame(), serviceWorker()],
-  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
+  define: { __YANDEX_TEST__: false, __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   base: './',
 })

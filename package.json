@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:yandex": "tsc -b && vite build --config vite.yandex.config.ts",
+    "test:yandex": "node tests/yandex-app.mjs",
     "dev:yandex": "node tests/yandex-sandbox.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

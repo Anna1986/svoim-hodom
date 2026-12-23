@@ -20,7 +20,7 @@ export async function companions(tx,uid,body,now){
     return {trips,next:page.length>20?page[19].id:null}
   }
   let tripId=body.tripId, invite
-  if(action==='join'){
+  if(action==='join'||action==='info'){
     requireInput(typeof token==='string' && /^[\w-]{43}$/.test(token))
     invite=await tx.get('invitations',digest(token))
     if(!invite || invite.until<=now || !roles.includes(invite.role)) deny()
@@ -32,10 +32,20 @@ export async function companions(tx,uid,body,now){
   const members='members/'+tripId
   const trip=await tx.get('records/'+tripId,tripId)
   if(!trip || trip.deleted) deny()
-  if(action==='join'){
-    if(head.owner===uid || head.owner!==invite.owner || trip.data.trashedAt!=null ||
+  if(action==='join'||action==='info'){
+    if(head.owner!==invite.owner || trip.data.trashedAt!=null ||
       await tx.get('invite-keys/'+tripId,invite.role)!==digest(token)) deny()
+    // A removed or downgraded member cannot reuse a previously issued link.
+    // A fresh invitation with a different secret can grant access again.
+    const excluded=await tx.get('withdrawn/'+tripId,uid)
+    if(excluded?.includes(digest(token))) deny()
     const previous=await tx.get(members,uid)
+    if(action==='info') return {
+      trip_id:tripId,role:invite.role,title:trip.data.title,
+      owner_name:(await tx.get('profiles',head.owner))?.name??null,
+      own:head.owner===uid,joined:Boolean(previous),
+    }
+    if(head.owner===uid) deny()
     if(!previous){
       await tx.put(members,uid,{role:invite.role,userId:uid})
       await tx.put('shared/'+uid,tripId,{id:tripId})
@@ -47,10 +57,26 @@ export async function companions(tx,uid,body,now){
     await tx.remove('shared/'+uid,tripId)
     return {removed:true}
   }
-  if(head.owner!==uid) deny()
+  if(head.owner!==uid && !(action==='people' && trip.data.trashedAt==null &&
+    roles.includes((await tx.get(members,uid))?.role))) deny()
+  if(action==='active'){
+    for(const kind of roles){
+      const key=await tx.get('invite-keys/'+tripId,kind)
+      if(key && (await tx.get('invitations',key))?.until>now)return {active:true}
+    }
+    return {active:false}
+  }
   if(action==='remove'||action==='role'){
     requireInput(valid(userId)&&userId!==uid)
     if(!await tx.get(members,userId)) deny()
+    if(action==='remove'||role==='viewer'){
+      const tokens=[]
+      for(const kind of roles){
+        const key=await tx.get('invite-keys/'+tripId,kind)
+        if(key)tokens.push(key)
+      }
+      await tx.put('withdrawn/'+tripId,userId,tokens)
+    }
     if(action==='remove'){
       await tx.remove(members,userId)
       await tx.remove('shared/'+userId,tripId)
@@ -69,7 +95,7 @@ export async function companions(tx,uid,body,now){
       const profile=await tx.get('profiles',member.userId)
       people.push({userId:member.userId,role:member.role,name:profile?.name??null})
     }
-    return {people,next:page.length>20?page[19].userId:null}
+    return {people,owner:{userId:head.owner,name:(await tx.get('profiles',head.owner))?.name??null,role:'owner'},next:page.length>20?page[19].userId:null}
   }
   requireInput(action==='revoke'||(action==='invite'&&roles.includes(role)))
   const keys='invite-keys/'+tripId

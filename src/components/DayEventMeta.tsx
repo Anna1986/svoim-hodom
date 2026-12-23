@@ -21,7 +21,7 @@ export function DayParticipants({event,tripId,online}: {event:PlanEvent;tripId:s
   const [count,setCount]=useState<number|null>(null)
   useEffect(()=>{
     let cancelled=false;setCount(null)
-    if(online&&sync.user&&access.role==='owner'&&event.item.category==='voucher'){
+    if(!(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__)&&online&&sync.user&&access.role==='owner'&&event.item.category==='voucher'){
       eventPeople(event.item.id).then(people=>{if(!cancelled)setCount(people.length)}).catch(()=>{})
     }
     return()=>{cancelled=true}

@@ -36,8 +36,14 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
         if (!limit) return reply(503, {error:'profile_disabled'})
         return reply(200, await store(async tx => {
           const {uid}=await session(tx,bearer,now)
-          requireInput(Object.keys(body).length===0)
+          requireInput(Object.keys(body).every(key=>key==='name'))
           const profile=await tx.get('profiles',uid)
+          if ('name' in body) {
+            requireInput(typeof body.name==='string' && body.name.trim() && Array.from(body.name.trim()).length<=50)
+            const name=body.name.trim()
+            await tx.put('profiles',uid,{...profile,name})
+            return {name}
+          }
           return {name:profile?.name??null}
         }))
       }

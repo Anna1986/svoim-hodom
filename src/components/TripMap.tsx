@@ -32,8 +32,10 @@ export default function TripMap({trip,items,day:controlledDay,canEdit=false}:{tr
  useEffect(()=>{
   if(!box.current)return
   const m=L.map(box.current,{zoomControl:true,attributionControl:true,fadeAnimation:false,zoomAnimation:!window.matchMedia('(prefers-reduced-motion: reduce)').matches}).setView([41.9,12.49],4)
+  if(!(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__)){
   const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(m)
   tiles.on('tileerror',()=>setTileError(true));tiles.on('tileload',()=>setTileError(false));m.attributionControl.setPrefix(false)
+  }else m.attributionControl.setPrefix(false)
   map.current=m;layer.current=L.layerGroup().addTo(m)
   return()=>{m.remove();map.current=null;fitted.current=''}
  },[stops.length===0])
@@ -67,7 +69,8 @@ export default function TripMap({trip,items,day:controlledDay,canEdit=false}:{tr
     return <li key={s.key} className={selected===s.key?'is-selected':''}><button className="map-item" disabled={!ll} onClick={()=>focus(s)} aria-pressed={selected===s.key} aria-label={`Показать на карте: ${s.item.title}`}><span className="map-num">{i+1}</span><CabinetIcon name={icons[s.category]||'file-text'} size={20}/><span className="row-body"><span className="row-sub">{[role(s),when(s)].filter(Boolean).join(' · ')}</span><strong className="row-title">{s.item.title}</strong><span className="row-sub">{s.query}</span></span></button><div className="plan-map-item-actions"><Link to={`/items/${s.item.id}`}>Подробнее</Link>{ll?<a href={pointUrl(provider,ll)} target="_blank" rel="noopener">В картах ↗</a>:<Link to={`/items/${s.item.id}${canEdit?'/edit':''}`}>{ll===null?'Уточнить адрес':'Нет координат'}</Link>}</div></li>
    })}</ol>}
   </section></div>
-  {(!online||failed||tileError)&&<p className="plan-map-notice" role="status">{!online?'Нет интернета. План и сохранённые координаты доступны; подложка карты может не загрузиться.':failed?'Не получилось найти часть адресов. Список событий доступен.':'Не удалось загрузить часть карты. Список мест и ссылки доступны.'}</p>}
+  {typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__ ?
+    <p className="plan-map-notice" role="status">На схеме только сохранённые координаты. Внешняя карта получит их, если вы откроете ссылку.</p> : (!online||failed||tileError)&&<p className="plan-map-notice" role="status">{!online?'Нет интернета. План и сохранённые координаты доступны; подложка карты может не загрузиться.':failed?'Не получилось найти часть адресов. Список событий доступен.':'Не удалось загрузить часть карты. Список мест и ссылки доступны.'}</p>}
   {!!pending&&online&&!failed&&<p className="muted small" role="status">Ищем места на карте… осталось {pending}</p>}
 
  </div>

@@ -1,0 +1,13 @@
+{
+  "name": "travel-sync-ydb",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@ydbjs/auth": "6.3.2",
+    "@ydbjs/core": "6.3.2",
+    "@ydbjs/query": "6.4.0"
+  }
+}

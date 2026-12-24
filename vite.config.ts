@@ -12,7 +12,7 @@ const ocrLanguages = Object.fromEntries(['eng', 'rus'].map((lang) => [
   `node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`,
 ]))
 
-function ocrLanguageFiles(): Plugin {
+export function ocrLanguageFiles(): Plugin {
   return {
     name: 'ocr-language-files',
     configureServer(server) {
@@ -61,7 +61,7 @@ function publicHome(): Plugin {
 }
 
 /** Собирает sw.js со списком всех файлов приложения — чтобы оно работало офлайн. */
-function serviceWorker(): Plugin {
+export function serviceWorker(timestamp?: number): Plugin {
   return {
     name: 'service-worker',
     apply: 'build',
@@ -70,7 +70,7 @@ function serviceWorker(): Plugin {
       const ocrAsset = /(?:tesseract-core-lstm|^ocr-languages\/)/
       const files = ['./', ...Object.keys(bundle).filter((f) => f !== 'sw.js' && !ocrAsset.test(f)).map((f) => './' + f)]
       const publicFiles = ['consent-bootstrap.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'images/lisbon-alfama-pencil.jpg', 'images/lisbon-alfama.jpg', 'images/ATTRIBUTION.txt', 'fonts/OFL.txt', 'images/destinations/ATTRIBUTION.txt', 'licenses/tabler-icons.txt', ...destinationPhotos.map(p=>p.path)].map((f) => './' + f)
-      const version = Date.now().toString(36)
+      const version = (timestamp ?? Date.now()).toString(36)
       const source = readFileSync('sw-template.js', 'utf-8')
         .replace('__VERSION__', version)
         .replace('__PRECACHE__', JSON.stringify([...files, ...publicFiles]))
@@ -82,6 +82,6 @@ function serviceWorker(): Plugin {
 // base: './' — относительные пути, чтобы сайт работал на GitHub Pages по адресу /SUP/
 export default defineConfig({
   plugins: [publicHome(), react(), ocrLanguageFiles(), analyticsFrame(), serviceWorker()],
-  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
+  define: { __YANDEX_TEST__: false, __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   base: './',
 })

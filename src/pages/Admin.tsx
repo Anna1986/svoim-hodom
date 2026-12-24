@@ -69,6 +69,8 @@ export default function Admin() {
       {err && <p className="error">{err}</p>}
       {stats && (
         <>
+          {typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__ ?
+            <p className="muted">Статистика посещений на тестовом стенде отключена.</p> : <>
           <h2 className="admin-h">Посетители</h2>
           <div className="stats">
             <Num n={stats.visitors_today} label="сегодня" />
@@ -83,13 +85,13 @@ export default function Admin() {
               ))}
             </div>
           )}
-          <p className="muted small">Посетитель — один браузер за день; телефон и компьютер одного человека считаются отдельно.</p>
+          <p className="muted small">Посетитель — один браузер за день; телефон и компьютер одного человека считаются отдельно.</p></>}
 
           <h2 className="admin-h">Пользователи</h2>
           <div className="stats">
             <Num n={stats.users_total} label="зарегистрировано" />
             <Num n={stats.users_7d} label="новых за 7 дней" />
-            <Num n={stats.users_active_7d} label="активных за 7 дней" sub="что-то меняли" />
+            {!(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__) && <Num n={stats.users_active_7d} label="активных за 7 дней" sub="что-то меняли" />}
           </div>
 
           <h2 className="admin-h">Зарегистрированные пользователи</h2>

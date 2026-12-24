@@ -74,6 +74,8 @@ async function run(enablePlanner){
     await go(b,trip)
     await b.getByText('Поездка не найдена.').waitFor()
     step='remove event member'
+    await a.keyboard.press('Escape')
+    await button(a,'Добавить участника').click()
     await button(a,'Убрать').click()
     await button(a,'Точно убрать?').click()
     await a.getByText(/Пока никто не присоединился/).waitFor()

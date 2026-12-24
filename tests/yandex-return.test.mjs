@@ -6,7 +6,7 @@ import {transactional} from '../server/yandex/store.mjs'
 import {companions} from '../server/yandex/companions.mjs'
 import {fileRequest} from '../server/yandex/files.mjs'
 import {rehearse} from '../server/yandex/rehearsal.mjs'
-import {reversePlan,projectionHash,journal,restoreJournal} from '../server/yandex/return-dry-run.mjs'
+import {encodeCopy,readCopy,restoreCopy,reversePlan,projectionHash,journal,restoreJournal} from '../server/yandex/return-dry-run.mjs'
 
 async function changed(){
   const [owner,guest,t,i,f,other,device]=Array.from({length:7},()=>randomUUID())
@@ -53,7 +53,24 @@ test('reverse rehearsal after real sync, role grant and trash preserves bytes, I
   assert.equal(again.status,'unchanged')
   assert.equal(again.sha256,a.sha256)
   assert.deepEqual(args.baseline,before)
+  const archive=encodeCopy(a)
+  const copy=await readCopy(archive,a.sha256)
+  await assert.rejects(readCopy(archive.subarray(0,-1),a.sha256))
+  await assert.rejects(readCopy(archive,'wrong'),/HASH_MISMATCH/)
+  assert.deepEqual(copy.counts,a.manifest.counts)
+  assert.deepEqual(copy.queues.get(owner+'/'+device),jobs)
+  assert.equal(copy.rows.get('members/'+t+':'+guest).role,'editor')
+  assert.equal(copy.rows.get('records/'+t+':'+t).data.trashedAt,300)
+  assert.equal([...copy.objects.values()][0].toString(),'abc')
+  assert(![...copy.rows.keys()].some(k=>/^(invitations|sessions|links):/.test(k)))
+  const tx={get:(s,k)=>copy.rows.get(s+':'+k),after:()=>[]}
+  await assert.rejects(sync(tx,guest,{tripId:t,cursor:0,operations:[]}),{status:403})
+  await assert.rejects(sync(tx,randomUUID(),{tripId:t,cursor:0,operations:[]}),{status:403})
+  assert.equal((await sync(tx,owner,{tripId:t,cursor:copy.rows.get('trips:'+t).revision,operations:[]})).role,'owner')
+  await assert.rejects(restoreCopy({...a,files:new Map()},a.sha256))
+  await assert.rejects(restoreCopy({...a,restored:{...a.restored,trip_members:[]}},a.sha256),/HASH_MISMATCH/)
   payload.jobs[0].data.content='AAAA'
+  await assert.rejects(restoreCopy(a,a.sha256),/HASH_MISMATCH/)
   assert.throws(()=>restoreJournal(payload,sha256,owner,device))
 })
 test('return stops on independent edits, identity collisions, broken ACL, duplicate queues, missing or corrupt bytes',async()=>{

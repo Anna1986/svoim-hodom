@@ -111,6 +111,10 @@ async function run(){
     assert.equal(await a.locator('.route-nav').count(),0)
     await a.context().setOffline(false)
     await a.getByText('Маршрут SH43').waitFor({state:'hidden'})
+    step='online re-authentication'
+    await login(a)
+    await go(a,trip+'/budget')
+    await a.locator('[data-budget=planned]').filter({hasText:/7.000/}).waitFor()
     console.log('PASS conflict, defer, reload, accept server, offline isolation and unlock')
   }finally{await browser.close()}
 }

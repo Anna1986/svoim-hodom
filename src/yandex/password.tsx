@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { forgetView } from './offline-view'
 import { account, message, signIn, useSyncState } from './sync'
 
 let token = location.pathname==='/account/confirm' ? new URLSearchParams(location.hash.slice(1)).get('token') : null
@@ -20,6 +21,7 @@ export default function Password() {
       if(mode==='login') setProblem(await signIn(email.trim(),password))
       else if(mode==='confirm' && token){
         await account.confirm(email.trim(),token,password)
+        forgetView()
         token=null
         form.reset()
         setMode('login')

@@ -129,7 +129,7 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
 
   // Remove revoked trips before sending any queued data. Retain their journal
   // for recovery, never reclassify a former shared trip as our own.
-  async function refreshAccess() {
+  async function refreshAccess(forceDeny='') {
     const roles = new Map<string,Grant['role']>()
     let cursor=''
     do {
@@ -141,7 +141,7 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
     const denied = new Set<string>()
     await remoteWrite(async()=>{
       for(const grant of await grants.toArray()) {
-        const role=roles.get(grant.id)
+        const role=grant.id===forceDeny?undefined:roles.get(grant.id)
         if (role) {
           await grants.put({...grant,role})
           if (role==='editor') continue
@@ -170,11 +170,15 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
       try {
         check()
         if (denied.has(job.tripId)) throw forbidden()
-        if(await versions.get('held:'+job.key))throw forbidden()
+        if(await versions.get('held:'+job.key)){failure??=forbidden();continue}
         await push(job)
       } catch(error) {
         const status=(error as {status?:number}).status
         if (!status || ![400,403,409,413].includes(status)) throw error
+        if(status===403&&!denied.has(job.tripId)&&await grants.get(job.tripId)){
+          denied.add(job.tripId)
+          await refreshAccess(job.tripId)
+        }
         if(status===409 && job.kind!=='attachment'){
           await remoteWrite(async()=>{
             if((await queue.get(job.seq))?.key===job.key)
@@ -189,7 +193,8 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
     await remoteWrite(async()=>{
       snapshot.checkSession()
       // A local edit during a slow read wins. Never clear a dirty trip.
-      const dirty=new Set(await queue.orderBy('tripId').uniqueKeys())
+      const dirty=new Set<string>()
+      for(const job of await queue.toArray())if(!await versions.get('held:'+job.key))dirty.add(job.tripId)
       // A denied journal remains isolated. Never let its dirty flag retain
       // stale shared rows or shadow the viewer's read-only copy.
       for(const id of denied)dirty.delete(id)

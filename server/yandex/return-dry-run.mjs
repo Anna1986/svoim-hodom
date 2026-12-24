@@ -137,15 +137,75 @@ export async function reversePlan({baseline,sourceHash,destination,rows,objects,
   const same=equal(destination,restored)
   check(same||equal(destination,baseline),'DESTINATION_DIVERGED')
   const counts=await rehearse(restored.records,users,files)
-  const pending=new Map()
+  const pending=new Map(),operations=new Set()
   for(const q of journals){
     check(users.has(q.uid))
     const sha256=checksum(q)
     restoreJournal(q,sha256,q.uid,q.device)
+    for(const job of q.jobs){
+      check(!operations.has(job.key),'DUPLICATE_OPERATION')
+      operations.add(job.key)
+    }
     put(pending,q.uid+'/'+q.device,{payload:structuredClone(q),sha256})
   }
   const recovery=[...pending].sort(([a],[b])=>ordered(a,b)).map(([,v])=>v)
   const manifest={source:checksum(baseline),target:checksum(restored),journal:checksum(recovery),
     counts:{...counts,roles:roles.length,profiles:profiles.length,pending:recovery.reduce((n,q)=>n+q.payload.jobs.length,0)}}
   return {status:same?'unchanged':'candidate',restored,files,recovery,manifest,sha256:checksum(manifest)}
+}
+
+// Independent readback into fresh in-memory tables. The expected digest must
+// come from the frozen plan, never from the copy being verified.
+export async function restoreCopy(copy,expected){
+  const {restored,files,recovery,manifest}=copy
+  check(checksum(manifest)===expected&&checksum(restored)===manifest.target&&
+    checksum(recovery)===manifest.journal,'RETURN_HASH_MISMATCH')
+  check(restored.objects.length===files.size)
+  for(const {path,size,sha256} of restored.objects){
+    const bytes=files.get(path)
+    check(Buffer.isBuffer(bytes)&&bytes.length===size&&digest(bytes)===sha256,'FILE_MISMATCH')
+  }
+  const users=new Set(restored.users)
+  // Preserve IDs, never import authentication data or provision real users.
+  const identity={profiles:restored.profiles,users:restored.users.map(id=>({
+    id,email:id+'@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'
+  }))}
+  const result=await rehearse(restored.records,users,files,identity)
+  const rows=new Map(result.rows),queues=new Map()
+  for(const {owner_id,trip_id,user_id,role} of restored.trip_members){
+    check(rows.get('trips:'+trip_id)?.owner===owner_id&&owner_id!==user_id&&
+      users.has(user_id)&&['editor','viewer'].includes(role),'ROLE_MISMATCH')
+    put(rows,'members/'+trip_id+':'+user_id,{role,userId:user_id})
+    put(rows,'shared/'+user_id+':'+trip_id,{id:trip_id})
+  }
+  let pending=0
+  for(const {payload,sha256} of recovery){
+    check(users.has(payload.uid))
+    const jobs=restoreJournal(payload,sha256,payload.uid,payload.device)
+    put(queues,payload.uid+'/'+payload.device,jobs)
+    pending+=jobs.length
+  }
+  const counts={...result.counts,roles:restored.trip_members.length,profiles:restored.profiles.length,pending}
+  check(equal(counts,manifest.counts),'RETURN_COUNT_MISMATCH')
+  return {rows,objects:result.objects,queues,counts}
+}
+
+// Serialization boundary for a synthetic rehearsal only. Nothing is written
+// to disk or exposed through a handler. The digest is retained separately.
+export function encodeCopy({restored,files,recovery,manifest}){
+  return Buffer.from(JSON.stringify({format:'sh-return-test-v1',restored,recovery,manifest,
+    files:[...files].map(([path,bytes])=>[path,bytes.toString('base64')])}))
+}
+
+export async function readCopy(bytes,expected){
+  const data=JSON.parse(bytes.toString('utf8'))
+  check(data.format==='sh-return-test-v1'&&Array.isArray(data.files))
+  const files=new Map()
+  for(const [path,value] of data.files){
+    check(typeof value==='string'&&value.length<=4*Math.ceil(maxBytes/3))
+    const body=Buffer.from(value,'base64')
+    check(body.toString('base64')===value)
+    put(files,path,body)
+  }
+  return restoreCopy({...data,files},expected)
 }

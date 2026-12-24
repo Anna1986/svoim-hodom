@@ -23,8 +23,10 @@ export async function saveView(db:typeof Database,email:string,phrase:string,rem
     const shared=new Set(await db.table('grants').toCollection().primaryKeys())
     const trips=await db.trips.filter(t=>t.trashedAt==null&&!shared.has(t.id)).toArray()
     const items=await db.items.where('tripId').anyOf(trips.map(t=>t.id)).toArray()
-    return trips.map(t=>({title:t.title,dates:[t.startDate,t.endDate].filter(Boolean).join(' — '),
-      events:items.filter(i=>i.tripId===t.id).map(i=>[i.startDate,i.startTime,i.title].filter(Boolean).join(' ')).sort()}))
+    const field=(v:unknown)=>typeof v==='string'?v:''
+    return trips.map(t=>({title:field(t.title),dates:[t.startDate,t.endDate].map(field).filter(Boolean).join(' — '),
+      events:items.filter(i=>i.tripId===t.id&&!['visa','insurance'].includes(i.category))
+        .map(i=>[i.startDate,i.startTime,i.title].map(field).filter(Boolean).join(' ')).sort()}))
   })
   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
   const key=await keyFor(phrase,salt)

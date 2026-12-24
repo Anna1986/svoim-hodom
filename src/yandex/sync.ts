@@ -14,10 +14,12 @@ const local = location.origin==='http://127.0.0.1:5192'
 if (!local && (!location.hostname.startsWith('sh-test-') || location.protocol!=='https:' || /(^|\.)svoimhodom\.online$/.test(location.hostname))) throw Error('Test origin required')
 // Keep the HTTPS-only adapter contract. Only the fixed loopback test server uses HTTP.
 const origin=local?'https://loopback.invalid':location.origin
-const send:typeof fetch=(url,init)=>{
+const send:typeof fetch=async(url,init)=>{
   const target=new URL(String(url))
   if (target.origin!==origin || !target.pathname.startsWith('/v1/')) throw Error('Unexpected endpoint')
-  return fetch(target.pathname,{...init,credentials:location.hostname.endsWith('.localhost')?'same-origin':'omit',signal:AbortSignal.timeout(20000)})
+  const response=await fetch(target.pathname,{...init,credentials:location.hostname.endsWith('.localhost')?'same-origin':'omit',signal:AbortSignal.timeout(20000)})
+  if(response.status===401&&new Headers(init?.headers).has('authorization'))lockSession()
+  return response
 }
 export const account=accountClient(origin,send)
 const flush=tripSync(origin,account.session,send)
@@ -52,7 +54,9 @@ function schedule(delay=700) {
 }
 async function changed(){
   if (!client) return
-  update({pending:await client.count()})
+  const pending=await client.count()
+  if(!state.user)return
+  update({pending})
   schedule()
 }
 async function synchronize() {
@@ -63,6 +67,7 @@ async function synchronize() {
     const profile=await client.sync()
     if(state.user) update({lastSync:Date.now(),user:{...state.user,name:profile.name??''}})
   } catch(e) {
+    if(!state.user)return
     update({error:message(e),conflict:(e as {status?:number})?.status===409})
     if ((e as {status?:number})?.status===401 || !account.session()) {
       lockSession()
@@ -133,7 +138,7 @@ export async function updateName(name:string){
 }
 export async function signOut(){
   forgetView()
-  update({user:null})
+  update({user:null,shared:{},pending:0,conflict:false})
   try {await account.logout()} catch { /* local bearer already discarded */ }
   location.replace(location.pathname)
   location.reload()

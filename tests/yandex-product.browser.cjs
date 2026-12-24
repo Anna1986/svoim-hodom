@@ -109,6 +109,7 @@ async function run(enablePlanner){
     step='planner composition'
     await go(b,'/admin/orders/'+order)
     await button(b,'Создать путешествие').click()
+    await b.waitForURL(/#\/trips\/[a-f0-9-]{36}(?:\?|$)/,{timeout:10000})
     await b.locator('h1').filter({hasText:'Тестовое направление'}).waitFor()
     const draft=new URL(b.url()).hash.split('?')[0]
     await go(a,draft)
@@ -119,6 +120,7 @@ async function run(enablePlanner){
     await b.getByText(/Путешествие передано заказчику/).waitFor()
     await go(a,'/planning/'+order)
     await button(a,'Открыть готовое путешествие').click()
+    await a.waitForURL(url=>url.hash.split('?')[0]===draft,{timeout:10000})
     await a.locator('h1').filter({hasText:'Тестовое направление'}).waitFor()
     assert.equal(new URL(a.url()).hash.split('?')[0],draft)
     await go(a,draft+'/budget')
@@ -126,6 +128,14 @@ async function run(enablePlanner){
     await a.locator('.budget-limit-form input').fill('3000')
     await button(a,'Сохранить бюджет').click()
     await a.locator('[data-budget=planned]').filter({hasText:/3.000/}).waitFor()
+    step='verify customer write from planner'
+    for(const p of [a,b]){
+      await go(p,'/settings')
+      await button(p,'Синхронизировать').click()
+      await p.locator('.profile-sync .sync-ok').waitFor()
+    }
+    await go(b,draft+'/budget')
+    await b.locator('[data-budget=planned]').filter({hasText:/3.000/}).waitFor()
     console.log('PASS submit, private draft, same UUID on delivery and customer edit')
   }finally{await browser.close()}
 }

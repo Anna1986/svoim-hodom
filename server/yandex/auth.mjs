@@ -26,7 +26,7 @@ export async function session(tx, authorization, now) {
 
 // For the prototype only. The HTTP boundary keeps these routes disabled unless
 // both a trusted request limiter and a delivery adapter are supplied.
-export async function auth(store, route, body, { deliver, now }) {
+export async function auth(store, route, body, { deliver, now, directory=false }) {
   if (route === 'signup' || route === 'recover') {
     const email = address(body.email)
     const account = digest(email)
@@ -61,8 +61,10 @@ export async function auth(store, route, body, { deliver, now }) {
       check(link)
       const current = await tx.get('accounts', account)
       if (Boolean(current) !== (link.route === 'recover')) invalid()
+      const uid=current?.uid??randomUUID()
+      if(directory&&!current)await tx.put('directory',uid,{id:uid,email,created_at:new Date(now).toISOString(),last_sign_in_at:null})
       await tx.put('accounts', account, {
-        uid: current?.uid ?? randomUUID(), generation: (current?.generation ?? 0) + 1,
+        uid, generation: (current?.generation ?? 0) + 1,
         email, salt, verifier,
       })
       await tx.remove('links', account)
@@ -78,6 +80,10 @@ export async function auth(store, route, body, { deliver, now }) {
   return store(async tx => {
     const current = await tx.get('accounts', account)
     if (current?.generation !== record.generation || current.uid !== record.uid) invalid()
+    if(directory){
+      const info=await tx.get('directory',record.uid)
+      if(info)await tx.put('directory',record.uid,{...info,last_sign_in_at:new Date(now).toISOString()})
+    }
     await tx.put('sessions', digest(token), { account, generation: record.generation, until })
     return { token, until, uid: record.uid }
   })

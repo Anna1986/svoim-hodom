@@ -2,7 +2,7 @@
 // Never forward the IAM Authorization header into application authentication.
 import { handler as service } from './test-service.mjs'
 
-const path=/^\/v1\/(health|profile|companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/
+const path=/^\/v1\/(health|workspace|profile|companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/
 const refuse=statusCode=>({statusCode,body:'{}'})
 export async function invoke(input,context,env,run,now=Date.now()){
   try{

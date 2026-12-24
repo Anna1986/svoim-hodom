@@ -11,7 +11,7 @@ export interface EventInviteInfo {
   scope: InviteScope; role: Role; own: boolean; joined: boolean;
 }
 export interface GuestEvent { owner_id: string; item: Item }
-export type EventFile = Omit<Attachment, 'blob'> & { url: string }
+export type EventFile = Omit<Attachment, 'blob'> & { url: string; download?:()=>Promise<void> }
 
 function fail(message: string): Error { return new Error(navigator.onLine ? message : 'Нужен интернет') }
 

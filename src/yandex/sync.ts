@@ -127,6 +127,12 @@ export async function signIn(email:string,password:string) {
     return (e as {status?:number})?.status===401?'Неверная почта или пароль':message(e)
   }
 }
+export async function syncForHandoff(){
+  if(!client||!state.user||!navigator.onLine)throw Error('Для передачи нужен вход и интернет.')
+  await syncNow()
+  if(!state.user||state.error||state.syncing||await client.count())
+    throw Error('Сначала синхронизируйте все изменения и проверьте права.')
+}
 export async function updateName(name:string){
   const error=nameProblem(name)
   if (error) return error

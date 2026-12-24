@@ -7,12 +7,8 @@ import { ocrLanguageFiles, serviceWorker } from './vite.config'
 const timestamp = process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH)*1000 : Date.now()
 const modules = {
   sync: 'sync.ts', members: 'members.ts', explore: 'explore.ts', backup: 'backup.ts',
-  analytics: 'disabled.tsx', admin: 'disabled.tsx', eventMembers: 'disabled.tsx',
-  'components/Analytics': 'disabled.tsx', 'components/Support': 'disabled.tsx',
-  'components/EventMembersSheet': 'disabled.tsx', 'components/InvitedEvents': 'disabled.tsx',
-  'components/PlanningHelp': 'disabled.tsx', 'pages/PlanningForm': 'disabled.tsx',
-  'pages/PlanningOrders': 'disabled.tsx', 'pages/Admin': 'disabled.tsx',
-  'pages/EventJoin': 'disabled.tsx', 'pages/GuestEvent': 'disabled.tsx',
+  analytics: 'disabled.tsx', admin: 'admin.ts', eventMembers: 'eventMembers.ts', planning: 'planning.ts',
+  'components/Analytics': 'disabled.tsx',
   'pages/ResetPassword': 'password.tsx',
 }
 export default defineConfig({

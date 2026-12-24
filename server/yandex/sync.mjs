@@ -35,15 +35,15 @@ function validate(input) {
       const data = op.data
       requireInput(object(data) && data.id === op.id && Buffer.byteLength(JSON.stringify(data)) <= 32768)
       requireInput(op.kind === 'trip' ? !('tripId' in data) : data.tripId === input.tripId)
-      // Commissioned trips have a different access model and are not supported here.
-      requireInput(!('planningOrderId' in data || 'planningDraft' in data || 'blob' in data))
+      requireInput(!('blob' in data))
+      if(op.kind!=='trip')requireInput(!('planningOrderId' in data||'planningDraft' in data))
     }
   }
 }
 
 // A per-trip server revision is independent of clocks on travellers' devices.
 // All reads, ACL checks, acknowledgements and writes share a serializable transaction.
-export async function sync(tx, actor, input) {
+export async function sync(tx, actor, input, transition=null) {
   validate(input)
   const { tripId, cursor, operations } = input
   const head = await tx.get('trips', tripId)
@@ -62,6 +62,13 @@ export async function sync(tx, actor, input) {
   const acknowledgements = []
   for (const op of operations) {
     if (op.kind === 'trip' && role !== 'owner' && op.data.trashedAt != null) denied()
+    if(op.kind==='trip'){
+      // Only an internal order transaction may introduce or change these fields.
+      const order=transition??head
+      if(order?.orderId){
+        requireInput(op.data.planningOrderId===order.orderId&&op.data.planningDraft===order.draft)
+      }else requireInput(!('planningOrderId' in op.data||'planningDraft' in op.data))
+    }
     const fingerprint = digest(JSON.stringify(op))
     const receipt = await tx.get(receipts, op.key)
     if (receipt) {
@@ -72,6 +79,8 @@ export async function sync(tx, actor, input) {
     const current = await tx.get(records, op.id)
     if ((current?.revision ?? 0) !== op.base || (op.deleted && !current)) conflict()
     if (op.kind === 'trip' && role !== 'owner' && current?.data.trashedAt) denied()
+    if(op.kind==='item'&&current?.data.category==='voucher'&&(op.deleted||op.data.category!=='voucher'))
+      await tx.put('event-generation/'+tripId,op.id,revision+1)
     revision++
     const row = { id: op.id, kind: op.kind, deleted: op.deleted, data: op.data ?? {}, revision }
     if (current) await tx.remove(feed, sequence(current.revision))
@@ -86,7 +95,7 @@ export async function sync(tx, actor, input) {
     await tx.put(receipts, op.key, { fingerprint, revision })
     acknowledgements.push({ key: op.key, revision })
   }
-  if (revision !== head?.revision) await tx.put('trips', tripId, { owner, revision })
+  if (revision !== head?.revision) await tx.put('trips', tripId, { ...head, ...transition, owner, revision })
   const changes = []
   let next = cursor
   if (cursor < revision) {

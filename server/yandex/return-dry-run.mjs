@@ -57,7 +57,11 @@ export async function reversePlan({baseline,sourceHash,destination,rows,objects,
   check(baseline.trip_members.length===0,'UNSUPPORTED_SOURCE_ROLES')
   check(Number.isSafeInteger(cutoff)&&cutoff>0)
   const db=new Map()
-  for(const [k,v] of rows)put(db,k,v)
+  for(const [k,v] of rows){
+    // A return that would silently discard these product relationships is unsafe.
+    check(!/^(orders:|comments\/|alerts\/|event-members\/|guest\/|support-(grants:|audit\/|chat\/))/.test(k),'UNSUPPORTED_RETURN_SCOPE')
+    put(db,k,v)
+  }
   const users=new Set(baseline.users)
   check(users.size===baseline.users.length&&users.size>0&&[...users].every(uuid))
   const old=new Map(),records=new Map(),heads=new Map(),files=new Map(),roles=[],profiles=[]

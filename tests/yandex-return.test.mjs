@@ -101,3 +101,32 @@ test('only an explicit file detach can turn an original object into a tombstone'
   assert.equal(a.files.size,0)
   assert.equal(args.objects.size,1)
 })
+
+test('disk export restores a fresh SQLite database, reopens and rejects destination drift without repair',async t=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {temporaryTarget}=await import('../server/yandex/return-sqlite.mjs')
+  const {args,guest,owner,trash}=await changed()
+  await trash()
+  const plan=await reversePlan(args)
+  const target=temporaryTarget()
+  t.after(()=>target.close())
+  target.export(plan)
+  await assert.rejects(target.restore('incorrect'),/HASH_MISMATCH/)
+  const first=await target.restore(plan.sha256)
+  assert.equal(first.status,'restored')
+  assert.deepEqual(first.counts,{identities:2,profiles:2,records:4,trip_members:1,objects:1,journals:1,jobs:1,receipt:1})
+  assert.equal((await target.restore(plan.sha256)).status,'unchanged')
+  const db=new DatabaseSync(target.path)
+  try{
+    const role=db.prepare('SELECT * FROM trip_members WHERE uid=?').get(guest)
+    assert.equal(role.owner,owner)
+    assert.equal(role.role,'editor')
+    const trip=db.prepare('SELECT payload FROM records WHERE id=?').get(role.trip)
+    assert.equal(JSON.parse(trip.payload).data.trashedAt,300)
+    assert.equal(Buffer.from(db.prepare('SELECT bytes FROM objects').get().bytes).toString(),'abc')
+    db.exec("UPDATE objects SET bytes=x'646566'")
+  }finally{db.close()}
+  await assert.rejects(target.restore(plan.sha256),/SQLITE_RETURN_MISMATCH/)
+  const read=new DatabaseSync(target.path,{readOnly:true})
+  try{assert.equal(Buffer.from(read.prepare('SELECT bytes FROM objects').get().bytes).toString(),'def')}finally{read.close()}
+})

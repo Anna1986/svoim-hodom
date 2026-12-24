@@ -70,6 +70,7 @@ let queue: Promise<unknown> = Promise.resolve()
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function geocodeOnce(q: string): Promise<LatLng | null> {
+  if(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__)return null
   const key = q.trim().toLowerCase()
   const c = loadCache()
   if (key in c) return c[key] || null
@@ -108,6 +109,7 @@ const uniq = (hits: PlaceHit[]) => hits.filter((h, i) => hits.findIndex((x) => x
 
 /** Подсказки по мере ввода (сервис Photon на данных OpenStreetMap). near — искать ближе к этой точке. */
 export async function suggestPlaces(q: string, near: LatLng | null, signal?: AbortSignal): Promise<PlaceHit[]> {
+  if(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__)return []
   const url = `https://photon.komoot.io/api/?limit=6&q=${encodeURIComponent(q)}` + (near ? `&lat=${near[0]}&lon=${near[1]}` : '')
   const res = await fetch(url, { signal })
   if (!res.ok) throw new Error('suggest ' + res.status)
@@ -129,6 +131,7 @@ export async function suggestPlaces(q: string, near: LatLng | null, signal?: Abo
 
 /** Поиск по кнопке (Nominatim) — когда подсказки ничего не нашли. */
 export async function searchPlaces(q: string, context: string): Promise<PlaceHit[]> {
+  if(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__)return []
   const ask = async (text: string): Promise<PlaceHit[]> => {
     const run = queue.then(async () => {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ru&q=${encodeURIComponent(text)}`

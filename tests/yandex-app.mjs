@@ -2,6 +2,8 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
+import { workspace } from '../server/yandex/workspace.mjs'
+import { digest } from '../server/yandex/sync.mjs'
 import { createHandler } from '../server/yandex/handler.mjs'
 import { transactional } from '../server/yandex/store.mjs'
 
@@ -19,7 +21,7 @@ const store=transactional(work=>{
   return done
 })
 const api=createHandler(store,{
-  limit:()=>true,
+  workspace,limit:()=>true,
   objects:async(method,key,data)=>method==='GET'?bytes.get(key):bytes.set(key,data),
   deliver:async({email,token})=>inbox.set(email,token),
 })
@@ -72,3 +74,11 @@ const server=createServer(async(req,res)=>{
 })
 server.listen(5192,'127.0.0.1',()=>console.log(origin+' (synthetic only, local inbox at /mail)'))
 export {server}
+// Test harness only. Never reachable via HTTP, signup fields or browser code.
+export async function enablePlanner(email){
+  if(!email.endsWith('@example.invalid'))throw Error('Test accounts only')
+  await store(async tx=>{
+    const {uid}=await tx.get('accounts',digest(email))
+    await tx.put('test-admins',uid,{enabled:true})
+  })
+}

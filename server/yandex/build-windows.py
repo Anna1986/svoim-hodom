@@ -33,7 +33,7 @@ def source(path):
 
 api = {p: source(here / p) for p in [
     "package.json", "package-lock.json", "auth.mjs", "companions.mjs", "files.mjs",
-    "handler.mjs", "mail-budget.mjs", "postbox.mjs", "store.mjs", "sync.mjs", "test-service.mjs"]}
+    "handler.mjs", "mail-budget.mjs", "postbox.mjs", "store.mjs", "sync.mjs", "test-service.mjs", "workspace.mjs", "events.mjs"]}
 api["private-entry.mjs"] = source(here / "private-entry.mjs")
 api["package.json"] = api["package.json"].replace(b'"type": "module"', b'"type": "commonjs"')
 api["index.js"] = b"module.exports.handler = async (event, context) => (await import('./private-entry.mjs')).handler(event, context)\n"

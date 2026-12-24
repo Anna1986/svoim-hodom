@@ -29,6 +29,7 @@ export async function companions(tx,uid,body,now){
   requireInput(valid(tripId))
   const head=await tx.get('trips',tripId)
   if(!head) deny()
+  if(head.draft&&!(uid===head.owner&&action==='people'))deny()
   const members='members/'+tripId
   const trip=await tx.get('records/'+tripId,tripId)
   if(!trip || trip.deleted) deny()
@@ -70,6 +71,7 @@ export async function companions(tx,uid,body,now){
     requireInput(valid(userId)&&userId!==uid)
     if(!await tx.get(members,userId)) deny()
     if(action==='remove'||role==='viewer'){
+      await tx.put('event-barrier',tripId,randomBytes(16).toString('hex'))
       const tokens=[]
       for(const kind of roles){
         const key=await tx.get('invite-keys/'+tripId,kind)
@@ -98,6 +100,7 @@ export async function companions(tx,uid,body,now){
     return {people,owner:{userId:head.owner,name:(await tx.get('profiles',head.owner))?.name??null,role:'owner'},next:page.length>20?page[19].userId:null}
   }
   requireInput(action==='revoke'||(action==='invite'&&roles.includes(role)))
+  if(action==='revoke')await tx.put('event-barrier',tripId,randomBytes(16).toString('hex'))
   const keys='invite-keys/'+tripId
   for(const kind of action==='invite'?[role]:roles){
     const old=await tx.get(keys,kind)

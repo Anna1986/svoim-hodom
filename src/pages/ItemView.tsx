@@ -35,7 +35,7 @@ export default function ItemView() {
   const access = useTripAccess(item?.tripId)
 
   useEffect(() => {
-    if ((typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__) || !itemId || item?.category !== 'voucher' || access.role !== 'owner') return
+    if (!itemId || item?.category !== 'voucher' || access.role !== 'owner') return
     let cancelled = false
     const refresh = () => { eventPeople(itemId).then(rows => { if (!cancelled) { setParticipants(rows); setParticipantsError('') } }).catch(() => { if (!cancelled) setParticipantsError('Не удалось загрузить участников.') }) }
     refresh()
@@ -87,8 +87,6 @@ export default function ItemView() {
       {item.category === 'voucher' && access.role === 'owner' && (
         <section className="section">
           <h2>Участники события</h2>
-          {typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__
-            ? <p className="muted">На тестовом стенде можно пригласить попутчика только в поездку целиком.</p> : <>
           {participants === null && !participantsError && <p className="muted small">Загружаем участников…</p>}
           {participantsError && <p className="error">{participantsError}</p>}
           {participants?.length === 0 && <p className="muted">Пока никто не присоединился.</p>}
@@ -97,7 +95,7 @@ export default function ItemView() {
             <span className="person-body"><span className="person-name">{p.name}</span><span className="muted small">{p.scope === 'trip' ? 'Доступ ко всей поездке' : 'Участник события'}</span></span>
           </li>)}</ul>}
           <p className="muted small">Список обновляется при возвращении в приложение.</p>
-          <button className="btn btn-soft" onClick={() => setMembersOpen(true)}><CabinetIcon name="users" size={20}/>Добавить участника</button></>}
+          <button className="btn btn-soft" onClick={() => setMembersOpen(true)}><CabinetIcon name="users" size={20}/>Добавить участника</button>
         </section>
       )}
       {membersOpen && item.category === 'voucher' && access.role === 'owner' && <EventMembersSheet itemId={item.id} title={item.title} onClose={() => setMembersOpen(false)} />}

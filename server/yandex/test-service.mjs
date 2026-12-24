@@ -7,6 +7,7 @@ import { query } from '@ydbjs/query'
 import { ydbStore } from './store.mjs'
 import { objectStorage } from './files.mjs'
 import { postbox } from './postbox.mjs'
+import { workspace } from './workspace.mjs'
 import { createHandler } from './handler.mjs'
 import { ApiError } from './sync.mjs'
 import { address } from './auth.mjs'
@@ -19,7 +20,7 @@ export function testService(store, env, iamToken, send=fetch, clock=Date.now) {
     recipients.size!==2 || env.TEST_RECIPIENTS.split(',').length!==2) throw Error('Invalid test settings')
   const mail=postbox({origin,sender,iamToken,store,send,clock})
   return createHandler(store,{
-    clock, objects:objectStorage({bucket,iamToken,send}),
+    workspace, clock, objects:objectStorage({bucket,iamToken,send}),
     async deliver(message) {
       if (!recipients.has(message.email)) throw Error('Recipient denied')
       // Reserve before sending. Never refund an ambiguous network outcome.

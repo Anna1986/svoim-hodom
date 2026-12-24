@@ -85,6 +85,7 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
   }
   return {
     remaining:()=>Math.max(0,(active?.until??0)-Date.now()),
+    workspace:(action:string,fields:object={})=>authorized('workspace',{...fields,action}),
     session, login, logout, confirm, listTrips, download, upload,
     rename: (name:string) => authorized('profile',{name}),
     profile: async ():Promise<{name:string|null}> => {

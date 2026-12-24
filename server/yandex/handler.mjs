@@ -9,11 +9,11 @@ const reply = (statusCode, data) => ({
   body: JSON.stringify(data),
 })
 
-export function createHandler(store, { clock = Date.now, deliver, limit, objects } = {}) {
+export function createHandler(store, { clock = Date.now, deliver, limit, objects, workspace } = {}) {
   return async event => {
     try {
       if (event.httpMethod !== 'POST') return reply(405, { error: 'method' })
-      const route = /^\/v1\/(profile|companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/.exec(event.path)?.[1]
+      const route = /^\/v1\/(workspace|profile|companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/.exec(event.path)?.[1]
       if (!route) return reply(404, { error: 'not_found' })
       const files = ['files','detach','upload','download'].includes(route)
       const max = route === 'upload' ? 4 * Math.ceil(maxBytes / 3) + 4096 : 131072
@@ -28,6 +28,10 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
       const now = clock()
       if (limit && !await limit(event, route)) return reply(429, { error: 'rate_limit' })
       const bearer = event.headers?.authorization ?? event.headers?.Authorization
+      if(route==='workspace'){
+        if(!limit||!workspace)return reply(404,{error:'not_found'})
+        return reply(200,await workspace(store,objects,bearer,body,clock))
+      }
       if (files) {
         if (!objects || !limit) return reply(503, { error: 'files_disabled' })
         return reply(200, await fileRequest(store, objects, bearer, now, body, route === 'upload' || route === 'detach', route))
@@ -56,7 +60,7 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
       }
       if (!['sync','logout','trips'].includes(route)) {
         if (!limit || !deliver) return reply(503, { error: 'auth_disabled' })
-        return reply(200, await auth(store, route, body, { deliver, now }))
+        return reply(200, await auth(store, route, body, { deliver, now, directory:!!workspace }))
       }
       const result = await store(async tx => {
         const actor = await session(tx, bearer, now)

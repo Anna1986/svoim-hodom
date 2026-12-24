@@ -5,7 +5,7 @@ import {extname} from 'node:path'
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css',
   '.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.woff2':'font/woff2',
   '.jpg':'image/jpeg','.avif':'image/avif','.png':'image/png','.gz':'application/gzip'}
-const paths=/^\/v1\/(profile|companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/
+const paths=/^\/v1\/(workspace|profile|companions|trips|sync|signup|recover|confirm|login|logout|files|detach|upload|download)$/
 const pair=`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Своим ходом</title>
 <h1>Закрытый тест</h1><p>Подключите этот браузер к запущенному на компьютере стенду.</p>
 <form action="/_pair" method="post"><button>Подключить браузер</button></form></html>`

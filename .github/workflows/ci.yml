@@ -31,3 +31,4 @@ jobs:
           npm run build:yandex
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/sh-browser" playwright-core@1.56.1
           CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-recovery.browser.cjs
+          CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-product.browser.cjs

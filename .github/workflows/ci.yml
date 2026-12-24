@@ -25,3 +25,9 @@ jobs:
       - run: npm ci --prefix server/yandex --ignore-scripts
       - run: npm test
       - run: npm run build
+      - name: Yandex recovery with a local synthetic API
+        if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
+        run: |
+          npm run build:yandex
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/sh-browser" playwright-core@1.56.1
+          CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-recovery.browser.cjs

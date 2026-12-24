@@ -68,7 +68,8 @@ export async function fileRequest(store, objects, bearer, now, body, writing, ac
   }
   if(action==='files') return store(check)
   if(action==='detach') return store(async tx=>{
-    await check(tx)
+    const prior=await check(tx)
+    if(prior)await tx.put('detached/'+tripId+'/'+itemId,fileId,{hash:prior.hash})
     await tx.remove(scope,fileId)
     return {removed:true}
   })
@@ -98,7 +99,10 @@ export async function fileRequest(store, objects, bearer, now, body, writing, ac
     await store(async tx => {
       const latest = await check(tx)
       if (latest && latest.key !== key) throw new ApiError(409, 'conflict')
-      if(!latest) await tx.put(scope, fileId, { key, hash, size: bytes.length, metadata })
+      if(!latest){
+        await tx.put(scope, fileId, { key, hash, size: bytes.length, metadata })
+        await tx.remove('detached/'+tripId+'/'+itemId,fileId)
+      }
     })
   }
   return { fileId, size: bytes.length }

@@ -8,7 +8,7 @@ import {accountClient} from '../src/yandexAuth.ts'
 import {tripSync} from '../src/yandexSync.ts'
 import {testService,handler} from '../server/yandex/test-service.mjs'
 import {createHandler} from '../server/yandex/handler.mjs'
-import {digest} from '../server/yandex/sync.mjs'
+import {sync,digest} from '../server/yandex/sync.mjs'
 import {transactional} from '../server/yandex/store.mjs'
 
 if(!navigator.locks) Object.defineProperty(navigator,'locks',{value:{request:(_,fn)=>fn()}})
@@ -76,7 +76,7 @@ function setup(t){
     t.after(()=>db.close())
     return {db,client,auth}
   }
-  return {open,keys,rows,fail:status=>{failure=status}}
+  return {open,keys,rows,store,fail:status=>{failure=status}}
 }
 
 for (const status of [-1,401,403,409,429,503]){
@@ -122,4 +122,71 @@ test('rollback leaves no phantom edit and attachment removal precedes item delet
   assert.equal(ctx.rows.has('files/t/i:f'),false)
   assert.equal(ctx.rows.get('records/t:i').deleted,true)
   assert.equal(await client.count(),0)
+})
+
+async function divergence(t){
+  const ctx=setup(t)
+  const {db,client}=await ctx.open()
+  await db.trips.add({id:'t',title:'original'})
+  await client.sync()
+  const remote=(base,title)=>ctx.store(tx=>sync(tx,'alice',{tripId:'t',cursor:0,operations:[
+    {key:crypto.randomUUID(),id:'t',base,kind:'trip',deleted:false,data:{id:'t',title}}]}))
+  await remote(1,'remote')
+  await db.trips.update('t',{title:'first'})
+  await db.trips.update('t',{title:'last'})
+  await assert.rejects(client.sync(),{status:409})
+  return {ctx,db,client,remote}
+}
+test('409 review survives restart and refuses stale local or remote selections',async t=>{
+  const {ctx,db,remote}=await divergence(t)
+  db.close()
+  const next=await ctx.open()
+  const review=await next.client.review()
+  assert.equal(review.server.title,'remote')
+  assert.equal(review.local.title,'last')
+  await remote(2,'newer')
+  await assert.rejects(next.client.resolve(review,'local'),{status:409})
+  const second=await next.client.review()
+  await next.db.trips.update('t',{title:'later'})
+  await assert.rejects(next.client.resolve(second,'server'),{status:409})
+  const last=await next.client.review()
+  await next.client.resolve(last,'local')
+  assert.equal(await next.client.count(),3)
+  assert.notEqual((await next.db.table('queue').toArray())[0].key,last.keys[0])
+  await next.client.sync()
+  assert.equal(ctx.rows.get('records/t:t').data.title,'later')
+  assert.equal(await next.client.count(),0)
+})
+test('server selection archives every superseded edit without touching another trip',async t=>{
+  const {client,db,ctx}=await divergence(t)
+  await db.trips.add({id:'u',title:'unrelated'})
+  const review=await client.review()
+  await client.resolve(review,'server')
+  assert.equal((await db.trips.get('t')).title,'remote')
+  assert.equal(await client.count(),1)
+  const saved=await db.table('versions').get('archive:'+review.keys[0])
+  assert.deepEqual(saved.archive.map(j=>j.data.title),['first','last'])
+  await client.sync()
+  assert.equal(ctx.rows.get('trips:t').revision,2)
+  assert.equal(ctx.rows.get('trips:u').revision,1)
+})
+test('session expiry or revoked editor cannot view, replay or publish isolated edits',async t=>{
+  const {client,db,ctx}=await divergence(t)
+  const review=await client.review()
+  const head=ctx.rows.get('trips:t')
+  ctx.rows.set('trips:t',{...head,owner:'other'})
+  ctx.rows.delete('owned/alice:t')
+  await db.table('grants').put({id:'t',owner:'other',role:'editor'})
+  await assert.rejects(client.resolve(review,'local'),{status:403})
+  await assert.rejects(client.sync(),{status:403})
+  assert.equal(await client.review(),null)
+  assert.equal(await db.trips.get('t'),undefined)
+  assert.equal(await client.count(),2)
+  ctx.rows.set('shared/alice:t',{id:'t'})
+  ctx.rows.set('members/t:alice',{role:'editor',userId:'alice'})
+  await assert.rejects(client.sync(),{status:403})
+  assert.equal(ctx.rows.get('trips:t').revision,2)
+  assert.equal(await client.count(),2)
+  ctx.rows.delete('sessions:'+digest('A'.repeat(43)))
+  await assert.rejects(client.sync(),{status:401})
 })

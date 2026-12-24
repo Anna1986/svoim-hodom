@@ -7,7 +7,9 @@ import '../trip-plan.css'
 import '../budget-packing.css'
 import '../planner.css'
 import {createRoot} from 'react-dom/client'
-import {HashRouter} from 'react-router-dom'
+import Compare from './Review'
+import Offline from './Offline'
+import {HashRouter,useLocation} from 'react-router-dom'
 import Password from './password'
 import {useSyncState} from './sync'
 import App from '../App'
@@ -15,11 +17,12 @@ import {requestPersistentStorage} from '../db'
 
 function Gate(){
   const s=useSyncState()
+  const route=useLocation()
   if(!s.ready) return <p className="route-loading" role="status">Загружаем путешествия…</p>
   if(!s.user) return <main className="main">
-    {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <Password/>}
+    {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <><Password/><Offline/></>}
   </main>
-  return <><App/>{s.error && <p className="notice" role="alert">{s.error}</p>}</>
+  return <><App/>{route.pathname==='/settings'&&<div className="main"><Offline/></div>}{s.conflict&&<div className="main"><Compare/></div>}{s.error && <p className="notice" role="alert">{s.error}</p>}</>
 }
 // Reject invalid files before the form commits an unsendable journal entry.
 // JSON backups have their own integrity and size validation.

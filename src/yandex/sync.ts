@@ -3,10 +3,11 @@ import { accountClient } from '../yandexAuth'
 import { tripSync } from '../yandexSync'
 import { readCabinet } from '../yandexCabinet'
 import { openTestDatabase } from '../db'
+import { forgetView } from './offline-view'
 import { nameProblem } from '../profile'
 import type { SyncState } from '../sync'
 import type { SharedMap } from '../access'
-import { replica } from './queue'
+import { replica, type Review } from './queue'
 
 export type { SyncState }
 const local = location.origin==='http://127.0.0.1:5192'
@@ -20,7 +21,7 @@ const send:typeof fetch=(url,init)=>{
 }
 export const account=accountClient(origin,send)
 const flush=tripSync(origin,account.session,send)
-let state: SyncState & {shared:SharedMap} = {
+let state: SyncState & {shared:SharedMap; conflict?:boolean} = {
   ready:true,user:null,syncing:false,pending:0,lastSync:null,error:'',shared:Object.create(null),
 }
 const listeners=new Set<()=>void>()
@@ -34,8 +35,8 @@ export function useSyncState(){
 export function message(e:unknown) {
   const status=(e as {status?:number})?.status
   if (status===401) return 'Сессия завершена. Войдите снова. Очередь сохранена.'
-  if (status===403) return 'Недостаточно прав. Проверьте доступ у владельца поездки.'
-  if (status===409) return 'Запись изменилась на другом устройстве. Локальная версия сохранена. Сохраните копию перед сверкой.'
+  if (status===403) return 'Доступ ограничен. Неотправленные правки изолированы на устройстве. Обратитесь к владельцу поездки.'
+  if (status===409) return 'Запись изменилась на другом устройстве. Правки сохранены на устройстве. Сравните версии.'
   if (status===429) return 'Слишком много запросов. Повторите позже.'
   if (status===413) return 'Файл пуст или больше 1,75 МиБ. Синхронизация поездки приостановлена.'
   if (status===400) return 'Проверьте данные. Размер записи ограничен 32 КиБ.'
@@ -56,25 +57,41 @@ async function changed(){
 }
 async function synchronize() {
   if (!client || !state.user) return
-  update({syncing:true,error:''})
+  update({syncing:true,error:'',conflict:false})
   try {
     if(!navigator.onLine) throw Error('Offline')
     const profile=await client.sync()
     if(state.user) update({lastSync:Date.now(),user:{...state.user,name:profile.name??''}})
   } catch(e) {
-    update({error:message(e)})
+    update({error:message(e),conflict:(e as {status?:number})?.status===409})
     if ((e as {status?:number})?.status===401 || !account.session()) {
-      update({user:null,ready:true})
-      void account.logout().catch(()=>{})
+      lockSession()
     }
   } finally {
-    update({syncing:false,shared:await client.shared(),pending:await client.count()})
+    const shared=await client.shared(),pending=await client.count()
+    update(state.user?{syncing:false,shared,pending}:{syncing:false})
   }
 }
 export function syncNow():Promise<void> {
   if(running) { schedule(1200); return running }
   running=synchronize().finally(()=>{running=undefined})
   return running
+}
+function lockSession(){
+  if(!state.user)return
+  clearTimeout(timer)
+  forgetView()
+  update({user:null,ready:true,error:message({status:401}),shared:{},pending:0,conflict:false})
+  void account.logout().catch(()=>{})
+}
+export async function inspectConflict(){
+  if(!client||!state.user)throw Error('Locked')
+  return await client.review()
+}
+export async function resolveConflict(review:Review,choice:'local'|'server'){
+  if(!client||!state.user||state.user.id!==review.uid)throw Error('Locked')
+  await client.resolve(review,choice)
+  await syncNow()
 }
 export async function signIn(email:string,password:string) {
   try {
@@ -85,13 +102,21 @@ export async function signIn(email:string,password:string) {
     await db.open()
     window.addEventListener('online',()=>schedule(0))
     window.addEventListener('offline',()=>update({error:message(null)}))
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)})
+    document.addEventListener('visibilitychange',()=>{
+      if(!account.session())lockSession()
+      else if(!document.hidden)schedule(0)
+    })
+    setTimeout(lockSession,account.remaining())
     setInterval(()=>{
       if (!document.hidden && (state.pending || !account.session() || Date.now()-(state.lastSync??0)>=300000)) schedule(0)
     },60000)
     update({ready:false,user:{id,email,name:''},pending:await client.count()})
     await syncNow()
-    update({ready:true})
+    // Never mount an old shared cache if the first ACL read failed.
+    if(state.user&&!client.verified()){
+      update({user:null,ready:true,shared:{},pending:0})
+      void account.logout().catch(()=>{})
+    }else update({ready:true})
     return ''
   } catch(e) {
     return (e as {status?:number})?.status===401?'Неверная почта или пароль':message(e)
@@ -107,6 +132,7 @@ export async function updateName(name:string){
   } catch(e){return message(e)}
 }
 export async function signOut(){
+  forgetView()
   update({user:null})
   try {await account.logout()} catch { /* local bearer already discarded */ }
   location.replace(location.pathname)

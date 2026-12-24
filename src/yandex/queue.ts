@@ -8,7 +8,13 @@ import type { SharedMap } from '../access'
 type Job = { seq: number; key: string; tripId: string; deleted: boolean } & (
   { kind: 'trip'; data: Trip } | { kind: 'item'; data: Item } | { kind: 'attachment'; data: Attachment }
 )
-type Version = { id: string; revision: number }
+type Version = { id: string; revision: number; conflict?: number; archive?: Job[] }
+export type Review = {
+  seq:number; keys:string[]; tripId:string; uid:string; owner:string
+  revision:number; local:Record<string,unknown>|null; server:Record<string,unknown>|null
+  canAccept:boolean
+}
+const stale = () => Object.assign(Error('Review again'),{status:409})
 type Grant = SharedMap[string] & { id: string }
 const versionKey = (trip: string, id: string) => JSON.stringify([trip, id])
 const forbidden = () => Object.assign(Error('Access denied'), {status:403})
@@ -89,6 +95,7 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
         check()
         if ((await queue.get(job.seq))?.key !== key) throw Error('Stale receipt')
         if (revision) await versions.put({id:vk,revision})
+        await versions.delete('conflict:'+key)
         await queue.delete(job.seq)
       })
     }
@@ -137,10 +144,12 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
         const role=roles.get(grant.id)
         if (role) {
           await grants.put({...grant,role})
-          if (role==='viewer') denied.add(grant.id)
-          continue
+          if (role==='editor') continue
         }
         denied.add(grant.id)
+        for(const job of await queue.where('tripId').equals(grant.id).toArray()){
+          await versions.put({id:'held:'+job.key,revision:0})
+        }
         const items=await db.items.where('tripId').equals(grant.id).primaryKeys()
         await db.attachments.where('ownerId').anyOf(items).delete()
         await db.items.bulkDelete(items)
@@ -150,8 +159,10 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
     })
     return denied
   }
+  let accessChecked=false
   async function run() {
     const denied=await refreshAccess()
+    accessChecked=true
     const blocked = new Set<string>()
     let failure: unknown
     for(const job of await queue.toArray()) {
@@ -159,12 +170,19 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
       try {
         check()
         if (denied.has(job.tripId)) throw forbidden()
+        if(await versions.get('held:'+job.key))throw forbidden()
         await push(job)
       } catch(error) {
         const status=(error as {status?:number}).status
         if (!status || ![400,403,409,413].includes(status)) throw error
+        if(status===409 && job.kind!=='attachment'){
+          await remoteWrite(async()=>{
+            if((await queue.get(job.seq))?.key===job.key)
+              await versions.put({id:'conflict:'+job.key,revision:0,conflict:job.seq})
+          })
+        }
         blocked.add(job.tripId)
-        failure ??= error
+        if(status===409 || !failure)failure=error
       }
     }
     const snapshot=await read(auth,flush)
@@ -172,6 +190,9 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
       snapshot.checkSession()
       // A local edit during a slow read wins. Never clear a dirty trip.
       const dirty=new Set(await queue.orderBy('tripId').uniqueKeys())
+      // A denied journal remains isolated. Never let its dirty flag retain
+      // stale shared rows or shadow the viewer's read-only copy.
+      for(const id of denied)dirty.delete(id)
       const localItems=await db.items.toArray()
       const keep=new Map(localItems.filter(i=>dirty.has(i.tripId)).map(i=>[i.id,i.tripId]))
       await db.attachments.filter(a=>!keep.has(a.ownerId)).delete()
@@ -192,7 +213,79 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
     if (failure) throw failure
     return snapshot.profile
   }
+  // Read via sync with no operations. This includes tombstones and does not
+  // advance the committed local revision. Never expose drafts before ACL checks.
+  async function inspect(seq:number):Promise<Review>{
+    check()
+    const first=await queue.get(seq)
+    if(!first || first.kind==='attachment' || !(await versions.get('conflict:'+first.key)))throw stale()
+    const {tripId,data:{id}}=first
+    if(await versions.get('held:'+first.key))throw forbidden()
+    const grant=await grants.get(tripId)
+    let cursor=0,more=true,revision=0,owner=''
+    let server:Review['server']=null
+    while(more){
+      more=await flush({tripId,cursor,operations:[]},async(uid,page)=>{
+        check()
+        if(uid!==identity!.uid||page.owner!==(grant?.owner??uid)||
+           page.role!==(grant?'editor':'owner'))throw forbidden()
+        owner=page.owner
+        for(const row of page.changes)if(row.id===id){
+          if(revision||row.kind!==first.kind)throw stale()
+          revision=row.revision
+          server=row.deleted?null:row.data
+        }
+        cursor=page.cursor
+      })
+    }
+    if(!revision)throw stale()
+    const jobs=await queue.where('tripId').equals(tripId).toArray()
+    const matching=jobs.filter(j=>j.kind===first.kind&&j.data.id===id)
+    const last=matching.at(-1)
+    if(!last || jobs[0]?.key!==first.key)throw stale()
+    check()
+    return {seq,keys:jobs.map(j=>j.key),uid:identity!.uid,tripId,owner,revision,server,
+      local:last.deleted?null:{...last.data},
+      canAccept:server!==null && !matching.some(j=>j.deleted)}
+  }
+  async function resolve(review:Review,choice:'local'|'server'){
+    const current=await inspect(review.seq)
+    if(JSON.stringify(current)!==JSON.stringify(review)||choice==='server'&&!current.canAccept)throw stale()
+    await remoteWrite(async()=>{
+      const jobs=await queue.where('tripId').equals(current.tripId).toArray()
+      if(JSON.stringify(jobs.map(j=>j.key))!==JSON.stringify(current.keys))throw stale()
+      const first=jobs[0]
+      if(first.kind==='attachment'||first.seq!==review.seq)throw stale()
+      const id=first.data.id
+      const matching=jobs.filter(j=>j.kind===first.kind&&j.data.id===id)
+      const revision=current.revision
+      await versions.put({id:versionKey(current.tripId,id),revision})
+      await versions.delete('conflict:'+first.key)
+      if(choice==='local'){
+        // Changed base means a different request. Never reuse the old key.
+        await queue.update(first.seq,{key:crypto.randomUUID()})
+      }else{
+        // Keep a durable private copy even after explicit server selection.
+        await versions.add({id:'archive:'+first.key,revision,archive:matching})
+        await queue.bulkDelete(matching.map(j=>j.seq))
+        if(first.kind==='trip')await db.trips.put(current.server as unknown as Trip)
+        else await db.items.put(current.server as unknown as Item)
+      }
+    })
+  }
   return {
+    verified:()=>accessChecked,
+    async review(){
+      return navigator.locks.request(db.name,async()=>{
+        for(const job of await queue.toArray()){
+          if(!await versions.get('conflict:'+job.key))continue
+          try{return await inspect(job.seq)}
+          catch(error){if((error as {status?:number}).status!==403)throw error}
+        }
+        return null
+      })
+    },
+    resolve:(review:Review,choice:'local'|'server')=>navigator.locks.request(db.name,()=>resolve(review,choice)),
     count:()=>queue.count(),
     async shared() {
       return Object.fromEntries((await grants.toArray()).map(({id,...grant})=>[id,grant]))

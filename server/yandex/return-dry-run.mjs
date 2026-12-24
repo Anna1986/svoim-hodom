@@ -1,5 +1,6 @@
 // Offline only. No credentials, network, SQL or destination writer.
 // Input is a frozen rehearsal Map (same keys as rehearse), not a live database.
+import {workspaceProjection} from './return-workspace.mjs'
 import {digest} from './sync.mjs'
 import {rehearse} from './rehearsal.mjs'
 import {maxBytes} from './files.mjs'
@@ -51,7 +52,7 @@ export function restoreJournal(bundle,expected,uid,device){
 
 export const projectionHash=checksum
 
-export async function reversePlan({baseline,sourceHash,destination,rows,objects,journals=[],cutoff}){
+export async function reversePlan({baseline,sourceHash,destination,rows,objects,journals=[],cutoff,review}){
   check(sourceHash===checksum(baseline),'SOURCE_MISMATCH')
   check(equal(Object.keys(baseline).sort(),['objects','profiles','records','trip_members','users']),'UNSUPPORTED_SOURCE')
   check(baseline.trip_members.length===0,'UNSUPPORTED_SOURCE_ROLES')
@@ -59,11 +60,13 @@ export async function reversePlan({baseline,sourceHash,destination,rows,objects,
   const db=new Map()
   for(const [k,v] of rows){
     // A return that would silently discard these product relationships is unsafe.
-    check(!/^(test-admins:|orders:|comments\/|alerts\/|event-members\/|guest\/|support-(grants:|audit\/|chat\/))/.test(k),'UNSUPPORTED_RETURN_SCOPE')
+    check(review||!/^(test-admins:|orders:|comments\/|alerts\/|event-members\/|guest\/|support-(grants:|audit\/|chat\/))/.test(k),'UNSUPPORTED_RETURN_SCOPE')
     put(db,k,v)
   }
-  const users=new Set(baseline.users)
-  check(users.size===baseline.users.length&&users.size>0&&[...users].every(uuid))
+  const workspace=review?workspaceProjection(db,baseline,review,cutoff):null
+  const users=new Set(workspace?workspace.accounts.map(a=>a.id):baseline.users)
+  check(new Set(baseline.users).size===baseline.users.length&&users.size>0&&[...users].every(uuid))
+  if(review)check(objects.size===workspace.counts.files||(!objects.size&&!workspace.counts.files),'OBJECT_INVENTORY_MISMATCH')
   const old=new Map(),records=new Map(),heads=new Map(),files=new Map(),roles=[],profiles=[]
   for(const row of baseline.records){
     check(users.has(row.user_id)&&uuid(row.id)&&['trip','item','attachment'].includes(row.kind))
@@ -132,15 +135,19 @@ export async function reversePlan({baseline,sourceHash,destination,rows,objects,
       add(id,row.trip_id,row.kind,{},true)
     }
   }
+  if(workspace)for(const id of users){
+    // New accounts can legitimately have no profile row until the first rename.
+    if(!db.has('profiles:'+id)&&!baseline.users.includes(id))profiles.push({user_id:id,name:null})
+  }
   check(profiles.length===users.size,'PROFILE_MISMATCH')
-  const restored={users:[...users].sort(),profiles:profiles.sort((a,b)=>ordered(a.user_id,b.user_id)),
+  const restored={...(workspace?{workspace}:{}),users:[...users].sort(),profiles:profiles.sort((a,b)=>ordered(a.user_id,b.user_id)),
     records:[...records.values()].sort(byId),trip_members:roles.sort((a,b)=>ordered(pack(a),pack(b))),
     objects:[...files].sort(([a],[b])=>ordered(a,b)).map(([path,b])=>({path,size:b.length,sha256:digest(b)}))}
   // A destination must be exactly the frozen source, or the complete prior result.
   // Never combine changes based on timestamps, even if the target is newer.
   const same=equal(destination,restored)
   check(same||equal(destination,baseline),'DESTINATION_DIVERGED')
-  const counts=await rehearse(restored.records,users,files)
+  const counts=await rehearse(restored.records,users,files,undefined,workspace?.orders)
   const pending=new Map(),operations=new Set()
   for(const q of journals){
     check(users.has(q.uid))
@@ -172,9 +179,9 @@ export async function restoreCopy(copy,expected){
   const users=new Set(restored.users)
   // Preserve IDs, never import authentication data or provision real users.
   const identity={profiles:restored.profiles,users:restored.users.map(id=>({
-    id,email:id+'@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'
+    id,email:restored.workspace?.accounts.find(a=>a.id===id)?.email??id+'@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'
   }))}
-  const result=await rehearse(restored.records,users,files,identity)
+  const result=await rehearse(restored.records,users,files,identity,restored.workspace?.orders)
   const rows=new Map(result.rows),queues=new Map()
   for(const {owner_id,trip_id,user_id,role} of restored.trip_members){
     check(rows.get('trips:'+trip_id)?.owner===owner_id&&owner_id!==user_id&&
@@ -191,7 +198,7 @@ export async function restoreCopy(copy,expected){
   }
   const counts={...result.counts,roles:restored.trip_members.length,profiles:restored.profiles.length,pending}
   check(equal(counts,manifest.counts),'RETURN_COUNT_MISMATCH')
-  return {rows,objects:result.objects,queues,counts}
+  return {rows,objects:result.objects,queues,counts,workspace:restored.workspace}
 }
 
 // Serialization boundary for a synthetic rehearsal only. Nothing is written

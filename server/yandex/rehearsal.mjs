@@ -5,7 +5,7 @@ import { maxBytes } from './files.mjs'
 import { transactional } from './store.mjs'
 const check = ok => { if (!ok) throw Error('Inconsistent snapshot') }
 const valid = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
-export async function rehearse(records, confirmedOwners, files, identity) {
+export async function rehearse(records, confirmedOwners, files, identity, orders=[]) {
   const rows = new Map(), objects = new Map(), source = new Map()
   const key = (scope,id) => scope + ':' + id
   const store = transactional(run => run({
@@ -47,7 +47,10 @@ export async function rehearse(records, confirmedOwners, files, identity) {
       if (kind==='item') check(r.data.tripId===t.id)
       if (kind!=='attachment') {
         const op={key:digest('import/'+r.id),id:r.id,kind,deleted:false,base:0,data:r.data}
-        await store(tx=>sync(tx,r.user_id,{tripId:t.id,cursor:0,operations:[op]}))
+        const order=kind==='trip'&&orders.find(o=>o.trip_id===r.id)
+        if(order)check(order.id===r.data.planningOrderId&&order.planner_id===r.user_id&&r.data.planningDraft===!order.delivered_at)
+        await store(tx=>sync(tx,r.user_id,{tripId:t.id,cursor:0,operations:[op]},
+          order?{orderId:order.id,draft:!order.delivered_at}:null))
         continue
       }
       const item=source.get(r.data.ownerId)

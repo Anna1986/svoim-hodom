@@ -66,6 +66,7 @@ export function temporaryTarget(){
       const bytes=readFileSync(archive)
       await readCopy(bytes,expected)
       const data=JSON.parse(bytes.toString('utf8'))
+      if(data.restored.workspace)throw Error('POSTGRES_REQUIRED')
       data.files=new Map(data.files.map(([key,content])=>[key,Buffer.from(content,'base64')]))
       const db=new DatabaseSync(path)
       let existing

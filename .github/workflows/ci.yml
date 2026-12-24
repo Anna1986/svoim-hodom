@@ -25,6 +25,11 @@ jobs:
       - run: npm ci --prefix server/yandex --ignore-scripts
       - run: npm test
       - run: npm run build
+      - name: Synthetic return in an isolated PostgreSQL cluster
+        if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/sh-pg" pg@8.16.3
+          PG_BINDIR="$(pg_config --bindir)" NODE_PATH="$RUNNER_TEMP/sh-pg/node_modules" node tests/return-postgres.mjs
       - name: Yandex recovery with a local synthetic API
         if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
         run: |

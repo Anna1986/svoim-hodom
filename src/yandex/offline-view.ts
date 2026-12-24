@@ -21,7 +21,7 @@ export async function saveView(db:typeof Database,email:string,phrase:string,rem
   const expires=Date.now()+Math.min(remaining,3600000)
   const routes=await db.transaction('r',db.tables,async()=>{
     const shared=new Set(await db.table('grants').toCollection().primaryKeys())
-    const trips=await db.trips.filter(t=>t.trashedAt==null&&!shared.has(t.id)).toArray()
+    const trips=await db.trips.filter(t=>t.trashedAt==null&&!t.planningOrderId&&!t.planningDraft&&!shared.has(t.id)).toArray()
     const items=await db.items.where('tripId').anyOf(trips.map(t=>t.id)).toArray()
     const field=(v:unknown)=>typeof v==='string'?v:''
     return trips.map(t=>({title:field(t.title),dates:[t.startDate,t.endDate].map(field).filter(Boolean).join(' — '),

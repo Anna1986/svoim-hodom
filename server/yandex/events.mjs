@@ -64,7 +64,8 @@ export async function eventAction(tx,uid,b,now){
     const memberScope='event-members/'+r.trip+'/'+r.id
     const current=await tx.get(memberScope,uid)
     if(r.owner!==link.owner||r.gen!==link.gen||
-      (await tx.get('event-keys/'+r.trip,r.id))?.hash!==hash||
+      !link.epoch||(await tx.get('event-keys/'+r.trip,r.id))?.epoch!==link.epoch||
+      link.seq<=(await tx.get('event-withdrawn/'+r.trip+'/'+r.id,uid)??0)||
       (scope==='trip'&&link.barrier!==(await tx.get('event-barrier',r.trip)??null)))deny()
     const own=r.owner===uid
     const result={item_id:r.id,trip_id:scope==='trip'?r.trip:null,scope,role,own}
@@ -101,22 +102,29 @@ export async function eventAction(tx,uid,b,now){
     }
     return people
   }
-  if(action==='event-active')return previous?.until>now&&previous.gen===r.gen
+  if(action==='event-active')return !!previous&&previous.gen===r.gen&&
+    (previous.eventUntil>now||previous.tripUntil>now&&previous.barrier===(await tx.get('event-barrier',r.trip)??null))
   requireInput(['event-invite','event-remove','event-revoke'].includes(action))
-  if(previous){
-    await tx.remove('event-links',previous.hash)
-    await tx.remove(keys,id)
+  const seq=(previous?.seq??0)+1
+  if(action==='event-revoke'){
+    await tx.put(keys,id,{seq,gen:r.gen})
+    return true
   }
   if(action==='event-remove'){
     requireInput(valid(b.userId)&&ownerId===r.owner)
+    // Revoke all older invitations for this user, not for other guests.
+    await tx.put('event-withdrawn/'+r.trip+'/'+id,b.userId,previous?.seq??0)
     await tx.remove(members,b.userId)
     await tx.remove('guest/'+b.userId,guestKey(r.owner,id))
   }
   if(action!=='event-invite')return true
   requireInput(['event','trip'].includes(b.scope)&&['viewer','editor'].includes(b.role))
   const secret=randomBytes(32).toString('base64url'),hash=digest(secret),until=now+604800000
-  await tx.put(keys,id,{hash,until,gen:r.gen})
-  await tx.put('event-links',hash,{trip,id,owner:uid,gen:r.gen,scope:b.scope,until,
-    role:b.scope==='event'?'viewer':b.role,barrier:await tx.get('event-barrier',trip)??null})
+  const state=previous?.gen===r.gen?previous:{}
+  const epoch=state.epoch??randomBytes(16).toString('hex')
+  const barrier=await tx.get('event-barrier',trip)??null
+  await tx.put(keys,id,{...state,seq,epoch,gen:r.gen,...(b.scope==='event'?{eventUntil:until}:{tripUntil:until,barrier})})
+  await tx.put('event-links',hash,{trip,id,owner:uid,gen:r.gen,scope:b.scope,until,epoch,seq,
+    role:b.scope==='event'?'viewer':b.role,barrier})
   return {token:secret}
 }

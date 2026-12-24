@@ -8,9 +8,19 @@ const go=(p,path)=>p.evaluate(path=>{location.hash=path},path)
 let step='launch'
 async function run(enablePlanner){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH})
+  const unexpected=[]
   const profile=async width=>{
     const p=await browser.newPage({viewport:{width,height:880}})
     p.setDefaultTimeout(10000)
+    p.on('request',req=>{
+      if(/^https?:/.test(req.url())&&!req.url().startsWith(base))unexpected.push(req.resourceType())
+    })
+    await p.addInitScript(()=>{
+      window.blockedMaps=0
+      document.addEventListener('securitypolicyviolation',e=>{
+        if(/openstreetmap|komoot/.test(e.blockedURI))window.blockedMaps++
+      })
+    })
     await p.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort())
     await p.goto(base)
     return p
@@ -54,6 +64,8 @@ async function run(enablePlanner){
 
     await go(a,trip+'/items/new?category=voucher')
     await a.getByPlaceholder(/Большой театр/).fill('Только событие')
+    await a.getByPlaceholder('Название или адрес',{exact:true}).first().fill('Тестовое место')
+    await a.locator('input[type=date]').first().fill('2031-01-15')
     await a.locator('input[type=file][multiple]').setInputFiles({name:'event.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic')})
     await a.getByText('event.txt').first().waitFor()
     await button(a,'Сохранить').click()
@@ -82,6 +94,13 @@ async function run(enablePlanner){
     await go(b,new URL(link).hash)
     await b.getByText(/Приглашение больше не действует/).waitFor()
     console.log('PASS event invitation, restricted file download, trip isolation, revocation')
+    step='local map'
+    await go(a,trip+'?folder=route&rview=map')
+    await a.locator('.plan-map-notice').filter({hasText:'На схеме только сохранённые координаты'}).waitFor()
+    await a.waitForTimeout(900)
+    assert.equal(await a.evaluate(()=>window.blockedMaps),0)
+    assert.deepEqual(unexpected,[])
+    console.log('PASS local place input and map without geocoder or tile requests')
     step='consent'
     await go(a,'/settings')
     await button(a,'Открыть поддержке доступ к поездкам').click()

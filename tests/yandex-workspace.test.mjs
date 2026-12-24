@@ -162,3 +162,20 @@ test('support conversations cannot impersonate admin, read another thread or dou
   await act(customer,'support-read')
   assert.equal(await act(customer,'support-unread'),0)
 })
+
+test('leaving an event blocks earlier links for that guest only, revoking links preserves joined members',async()=>{
+  const {trip,act}=fixture()
+  await trip()
+  const target={tripId:'trip',itemId:'ticket'}
+  const invite=()=>act(customer,'event-invite',{...target,scope:'event',role:'viewer'})
+  const first=await invite(),second=await invite()
+  await act(other,'event-join',first)
+  await act(other,'event-remove',{itemId:'ticket',ownerId:customer,userId:other})
+  await act(other,'event-join',second,403)
+  await act(admin,'event-join',second)
+  await act(customer,'event-revoke',target)
+  await act(admin,'event-join',first,403)
+  assert.equal((await act(admin,'event-list')).length,1)
+  await act(other,'event-join',await invite())
+  assert.equal((await act(other,'event-list')).length,1)
+})

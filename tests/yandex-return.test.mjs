@@ -130,3 +130,12 @@ test('disk export restores a fresh SQLite database, reopens and rejects destinat
   const read=new DatabaseSync(target.path,{readOnly:true})
   try{assert.equal(Buffer.from(read.prepare('SELECT bytes FROM objects').get().bytes).toString(),'def')}finally{read.close()}
 })
+
+test('return refuses unsupported order, event and support relationships before export',async()=>{
+  const {args}=await changed()
+  for(const k of ['orders:sample','guest/user:ref','event-members/trip/event:user','test-admins:user','support-chat/user:entry','support-grants:user']){
+    const rows=new Map(args.rows)
+    rows.set(k,{})
+    await assert.rejects(reversePlan({...args,rows}),/UNSUPPORTED_RETURN_SCOPE/)
+  }
+})

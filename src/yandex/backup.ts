@@ -8,7 +8,7 @@ async function sum(value:string) {
 export async function exportBackup(){
   const data=await db.transaction('r',db.tables,async()=>{
     const shared=new Set(await db.table('grants').toCollection().primaryKeys())
-    const trips=await db.trips.filter(t=>!shared.has(t.id)).toArray()
+    const trips=await db.trips.filter(t=>!t.planningOrderId&&!t.planningDraft&&!shared.has(t.id)).toArray()
     const items=await db.items.where('tripId').anyOf(trips.map(t=>t.id)).toArray()
     const files=await db.attachments.where('ownerId').anyOf(items.map(i=>i.id)).toArray()
     return {trips,items,files}
@@ -38,7 +38,9 @@ export async function importBackup(file:File){
   await db.transaction('rw',db.tables,async()=>{
     for(const t of data.trips) {
       if(await db.table('grants').get(t.id))throw Error('Нельзя импортировать общую поездку')
-      if(!await db.trips.get(t.id)) await db.trips.add(t)
+      const current=await db.trips.get(t.id)
+      if(t.planningOrderId||t.planningDraft||current?.planningOrderId||current?.planningDraft)throw Error('Нельзя импортировать поездку по заявке')
+      if(!current)await db.trips.add(t)
     }
     for(const i of data.items){
       const old=await db.items.get(i.id)

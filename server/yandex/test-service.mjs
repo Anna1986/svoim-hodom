@@ -1,3 +1,4 @@
+import {seed} from './seed.mjs'
 // Private test deployment only. A distinct YDB and service account are mandatory.
 // Do not route a public gateway, preview, or migration worker to this entry.
 import { createHash } from 'node:crypto'
@@ -86,6 +87,10 @@ export async function handler(event,context) {
       })
       if(!ok)throw Error('Deployment mismatch')
       const objects=objectStorage({bucket:process.env.TEST_BUCKET,iamToken:async()=>token})
+      if(process.env.TEST_SEED==='sh43-recovery-v1'){
+        await seed(store,objects,address(process.env.TEST_RECIPIENTS.split(',')[0]))
+        return {statusCode:200,body:'{"ready":true}'}
+      }
       const probe=Buffer.from('sh43-check-'+process.env.TEST_END)
       const key=createHash('sha256').update(probe).digest('hex')
       await objects('PUT',key,probe)

@@ -55,7 +55,15 @@ function fixture(){
     ops.set(id,{id,done:true,response,error:opts.error})
     return {id}
   }
-  const run=(mode,overrides={})=>deploy({cloud,mode,mail,state,budget:5,now:()=>opts.now,
+  const mint=sa=>{assert.equal(sa,state.ids?.serviceAccounts??rows.serviceAccounts[0].id);return 'x'.repeat(43)}
+  const postboxFetch=async(url,options)=>{
+    assert.equal(url,'https://postbox.cloud.yandex.net/v2/email/identities/sh-test.example.invalid')
+    assert.equal(options.redirect,'error')
+    assert.deepEqual(options.headers,{'X-YaCloud-SubjectToken':'x'.repeat(43)})
+    return {ok:true,json:async()=>({IdentityType:'DOMAIN',VerifiedForSendingStatus:true,VerificationStatus:'SUCCESS',
+      DkimAttributes:{SigningEnabled:true,Status:'SUCCESS'},...opts.domain})}
+  }
+  const run=(mode,overrides={})=>deploy({cloud,mode,mail,mint,postboxFetch,state,budget:5,now:()=>opts.now,
     sleep:async()=>{},save:()=>{},request,site:Buffer.from('site'),api:Buffer.from('app'),...overrides})
   return {run,rows,opts,writes,inputs,state,perms}
 }
@@ -158,3 +166,73 @@ test('no token on anonymous probes, no redirect, no overwrite, provider detail s
 })
 
 test('missing bucket IAM resource ID fails closed',async()=>{const f=fixture();await f.run('Prepare');delete f.rows.buckets[0].resourceId;const before=f.writes.length;await assert.rejects(f.run('Prepare'),/INVALID_RESOURCE_ID/);assert.equal(f.writes.length,before)})
+
+test('Apply cannot create a version without scoped sender proof, private ACL and verified DKIM',async()=>{
+  const f=fixture()
+  await f.run('Prepare')
+  const before=f.writes.length
+  for(const domain of [{VerificationStatus:'PENDING'},{VerifiedForSendingStatus:false},{DkimAttributes:{}},
+    {DkimAttributes:{SigningEnabled:true,Status:'FAILED'}},{ConfigurationSetName:'foreign'}]){
+    f.opts.domain=domain
+    await assert.rejects(f.run('Apply'),/POSTBOX_CHECK_FAILED/)
+  }
+  f.opts.domain={}
+  await assert.rejects(f.run('Apply',{mint:()=>{throw Error('unavailable')}}),/POSTBOX_CHECK_FAILED/)
+  await assert.rejects(f.run('Apply',{postboxFetch:async()=>({ok:false,status:404})}),/POSTBOX_CHECK_FAILED/)
+  f.rows.serviceAccounts[0].folderId='default'
+  await assert.rejects(f.run('Apply'),/FOREIGN/)
+  f.rows.serviceAccounts[0].folderId=f.state.ids.folders
+  ;[...f.perms.values()][0].push({roleId:'admin',subject:{type:'userAccount',id:'extra'}})
+  await assert.rejects(f.run('Apply'),/POSTBOX_FOLDER_ACCESS/)
+  assert.equal(f.writes.length,before)
+  assert.equal(f.rows.versions.length,0)
+})
+
+test('private seed survives first recovery, login, original attachment and second signup isolation',async()=>{
+  const {seed,owner,trip,item,file}=await import('../server/yandex/seed.mjs')
+  const {testService}=await import('../server/yandex/test-service.mjs')
+  const {transactional}=await import('../server/yandex/store.mjs')
+  const {randomUUID}=await import('node:crypto')
+  const rows=new Map(),files=new Map(),letters=[]
+  const store=transactional(run=>run({
+    get:(s,k)=>rows.get(s+':'+k),
+    write:(s,k,v)=>v===undefined?rows.delete(s+':'+k):rows.set(s+':'+k,v),
+    range:(s,c,n)=>[...rows.keys()].filter(k=>k.startsWith(s+':')&&k>s+':'+c).sort().slice(0,n).map(k=>[k.slice(s.length+1),rows.get(k)])
+  }))
+  const blobs=async(m,k,v)=>m==='PUT'?files.set(k,v):files.get(k)
+  const [a,b]=mail.recipients
+  await seed(store,blobs,a)
+  await assert.rejects(seed(store,blobs,b))
+  let clock=Date.now()
+  const app=testService(store,{TEST_MODE:'synthetic-only',TEST_BUCKET:name,TEST_ORIGIN:origin,
+    TEST_SENDER:mail.sender,TEST_RECIPIENTS:mail.recipients.join(',')},async()=>'test',async(url,opt)=>{
+    if(url.startsWith('https://postbox.cloud.yandex.net/')){
+      const msg=JSON.parse(opt.body)
+      letters.push(new URLSearchParams(msg.Content.Simple.Body.Text.Data.split('#')[1]).get('token'))
+      return new Response('')
+    }
+    const data=files.get(url.split('/').at(-1))
+    return new Response(data,{headers:{'content-length':String(data.length)}})
+  },()=>clock+=2000)
+  const call=async(route,body,session,status=200)=>{
+    const r=await app({path:'/v1/'+route,httpMethod:'POST',headers:{origin,authorization:'Bearer '+session},body:JSON.stringify(body)})
+    assert.equal(r.statusCode,status,route)
+    return JSON.parse(r.body)
+  }
+  async function login(email,route){
+    const password=randomUUID()
+    await call(route,{email})
+    await call('confirm',{email,token:letters.pop(),password})
+    return call('login',{email,password})
+  }
+  const first=await login(a,'recover')
+  assert.equal(first.uid,owner)
+  await seed(store,blobs,a)
+  const body={tripId:trip,itemId:item,fileId:file}
+  assert.equal((await call('sync',{tripId:trip,cursor:0,operations:[]},first.token)).role,'owner')
+  assert.equal(Buffer.from((await call('download',body,first.token)).content,'base64').toString(),'SH-43 synthetic legacy attachment\n')
+  const second=await login(b,'signup')
+  assert.notEqual(second.uid,owner)
+  await call('download',body,second.token,403)
+  await call('sync',{tripId:trip,cursor:0,operations:[]},second.token,403)
+})

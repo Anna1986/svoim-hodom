@@ -70,11 +70,12 @@ async function main(){
       }
       return token
     })
-    const result=await deploy({cloud,mode,budget,mail,state,save,request,
+    const mint=sa=>yc('iam','create-token','--impersonate-service-account-id',sa)
+    const result=await deploy({cloud,mode,budget,mail,mint,state,save,request,
       site:read('dist-yandex.zip'),api:read('api.zip'),progress:stage=>console.log('Check:',stage)})
     if(mode==='Plan'){console.log('Read-only preflight OK:',name);return}
     console.log('Folder:',result.folderId,'Expiration:',new Date(state.end).toISOString())
-    if(mode==='Prepare'){console.log('Create and verify the dedicated Postbox identity in this new folder. Then run Apply.');return}
+    if(mode==='Prepare'){console.log('Check Postbox prerequisites in WINDOWS.md. Never reuse default or change existing DNS.');return}
     console.log('Anonymous access blocked. Schema, object and session checks OK.')
     if(mode!=='Start')return
     const assets=new Map()

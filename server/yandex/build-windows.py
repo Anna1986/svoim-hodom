@@ -32,7 +32,7 @@ def source(path):
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 api = {p: source(here / p) for p in [
-    "package.json", "package-lock.json", "auth.mjs", "companions.mjs", "files.mjs",
+    "package.json", "package-lock.json", "auth.mjs", "seed.mjs", "import-accounts.mjs", "rehearsal.mjs", "companions.mjs", "files.mjs",
     "handler.mjs", "mail-budget.mjs", "postbox.mjs", "store.mjs", "sync.mjs", "test-service.mjs", "workspace.mjs", "events.mjs"]}
 api["private-entry.mjs"] = source(here / "private-entry.mjs")
 api["package.json"] = api["package.json"].replace(b'"type": "module"', b'"type": "commonjs"')

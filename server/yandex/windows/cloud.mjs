@@ -47,7 +47,23 @@ export function apiClient(token,send=fetch){
   }
 }
 
-export async function deploy({cloud,mode,budget,mail,state,save,request,site,api,
+// Postbox selects the folder from the calling service account, not from yc config.
+export async function checkDomain(sa,sender,mint,send=fetch){
+  const domain=sender.split('@')[1].toLowerCase()
+  const stop='POSTBOX_CHECK_FAILED: verify the dedicated domain and DKIM in the prepared folder and read access for its service account. See WINDOWS.md.'
+  try{
+    const token=mint(id(sa))
+    ensure(typeof token==='string'&&token.length>20&&!/\s/.test(token),stop)
+    const response=await send('https://postbox.cloud.yandex.net/v2/email/identities/'+encodeURIComponent(domain),{
+      method:'GET',headers:{'X-YaCloud-SubjectToken':token},redirect:'error',signal:AbortSignal.timeout(15000)})
+    ensure(response.ok,stop)
+    const data=await response.json()
+    ensure(data.IdentityType==='DOMAIN'&&data.VerificationStatus==='SUCCESS'&&data.VerifiedForSendingStatus===true&&
+      data.DkimAttributes?.SigningEnabled===true&&data.DkimAttributes.Status==='SUCCESS'&&!data.ConfigurationSetName,stop)
+  }catch{throw new Stop(stop)}
+}
+
+export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,save,request,site,api,
   now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
   const name=nameFor(cloud),origin=originFor(cloud)
   ensure(['Plan','Prepare','Apply','Start'].includes(mode),'ACTION')
@@ -79,7 +95,11 @@ export async function deploy({cloud,mode,budget,mail,state,save,request,site,api
     if(mode==='Apply')ensure(state.prepared && mail,'RUN_PREPARE_AND_VERIFY_DNS_FIRST')
   }
   if(mode==='Start')ensure(state.prepared&&state.ids?.version,'APPLY_FIRST')
-  if(mode==='Apply')emailSettings(mail.sender,mail.recipients)
+  if(mode==='Apply'){
+    emailSettings(mail.sender,mail.recipients)
+    for(const k of ['folders','serviceAccounts','databases','functions','buckets','data','objects'])
+      ensure(state.ops?.[k]?.done&&(['data','objects'].includes(k)||state.ids[k]),'INCOMPLETE_PREPARE')
+  }
   await bindings(rm+'/clouds/'+cloud)
   const existing=(await page(folderUrl+'?cloudId='+cloud,'folders')).filter(r=>r.name===name)
   const bucketUrl=storage+'/'+name
@@ -193,8 +213,21 @@ export async function deploy({cloud,mode,budget,mail,state,save,request,site,api
     (state.ops.version&&!state.ids.version&&v.description===state.mark)),'FOREIGN_VERSION')
   if(mode==='Plan')return {name,origin,folderId}
   ensure(sa&&db&&b&&fn,'INCOMPLETE')
+  if(mode==='Apply'){
+    progress('postbox-preflight')
+    ensure(sa.folderId===folderId&&sa.id===state.ids.serviceAccounts,'POSTBOX_FOLDER')
+    const exact=(rows,roles)=>rows.length===roles.length&&roles.every(role=>rows.some(r=>
+      r.subject?.type==='serviceAccount'&&r.subject.id===sa.id&&r.roleId===role))
+    ensure(exact(folderRoles,['ydb.editor','postbox.sender'])||
+      exact(folderRoles,['ydb.editor','postbox.sender','postbox.auditor']),'POSTBOX_FOLDER_ACCESS')
+    ensure(exact(bucketRoles,['storage.uploader']),'POSTBOX_BUCKET_ACCESS')
+    ensure(!(await bindings(urls.functions+'/'+id(fn.id))).length,'POSTBOX_FUNCTION_ACCESS')
+    await bindings(urls.serviceAccounts+'/'+id(sa.id))
+    await checkDomain(sa.id,mail.sender,mint,postboxFetch)
+    ensure(now()<state.end,'EXPIRED')
+  }
   const roles=async(label,url,rows,expected,method)=>{
-    const current=rows.filter(r=>r.subject?.id===sa.id).map(r=>r.roleId)
+    const current=rows.filter(r=>r.subject?.id===sa.id&&!(label==='data'&&r.roleId==='postbox.auditor')).map(r=>r.roleId)
     ensure(current.every(role=>expected.includes(role)),'UNEXPECTED_ROLE')
     if(expected.every(role=>current.includes(role))&&(!state.ops[label]||state.ops[label].done))return
     ensure(!state.ops[label]?.done,'REMOVED_ROLE')
@@ -219,7 +252,7 @@ export async function deploy({cloud,mode,budget,mail,state,save,request,site,api
   ensure(now()<state.end,'EXPIRED')
   if(mode==='Apply'){
     const environment={TEST_MODE:'synthetic-only',TEST_ORIGIN:origin,TEST_END:String(state.end),
-      TEST_BUCKET:name,TEST_YDB:db.endpoint,...emailSettings(mail.sender,mail.recipients)}
+      TEST_SEED:'sh43-recovery-v1',TEST_BUCKET:name,TEST_YDB:db.endpoint,...emailSettings(mail.sender,mail.recipients)}
     ensure(Buffer.byteLength(JSON.stringify(environment))<4000,'ENVIRONMENT_TOO_LARGE')
     const versionBody={functionId:fn.id,description:state.mark,runtime:'nodejs22',entrypoint:'index.handler',
       resources:{memory:'536870912'},executionTimeout:'30s',serviceAccountId:sa.id,concurrency:'1',

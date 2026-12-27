@@ -136,7 +136,7 @@ export function workspaceProjection(db,baseline,review,cutoff){
       case 'shared':case 'profiles':case 'records':case 'files':
       case 'receipts':case 'sessions':case 'links':case 'support-receipts':
       case 'event-keys':case 'event-barrier':case 'invite-keys':
-      case 'test-limits':case 'deployment':break
+      case 'mail-budget':case 'test-limits':case 'deployment':break
       default:throw Error('UNSUPPORTED_RETURN_SCOPE')
     }
   }

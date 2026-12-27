@@ -34,3 +34,4 @@ alter table recovery.workspace enable row level security;
 alter table recovery.journals enable row level security;
 alter table recovery.jobs enable row level security;
 alter table recovery.receipt enable row level security;
+alter table recovery.receipt add column target_hash text;

@@ -37,3 +37,21 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/sh-browser" playwright-core@1.56.1
           CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-recovery.browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-product.browser.cjs
+      - name: Package Windows kit and run the offline entry point
+        if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
+        env:
+          SOURCE_DATE_EPOCH: '1798329600'
+        run: |
+          python3 server/yandex/build-windows.py
+          unzip -q build/sh43-windows.zip -d "$RUNNER_TEMP/sh-offline"
+          pwsh -NoProfile -File "$RUNNER_TEMP/sh-offline/Deploy.ps1"
+          cd build
+          sha256sum sh43-windows.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
+        with:
+          name: SH43-Windows-${{ github.event.pull_request.head.sha }}
+          if-no-files-found: error
+          path: |
+            build/sh43-windows.zip
+            build/SHA256SUMS

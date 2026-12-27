@@ -38,3 +38,35 @@ test('reviewed synthetic identities and product relationships survive a serializ
   await invalid(rows=>rows.set('unknown:'+T,{}))
   await invalid(rows=>rows.delete('profiles:'+guest))
 })
+
+test('paged frozen YDB projection and byte inventory fail closed on drift, omission, duplicate and lost queue',async()=>{
+  const {exportFrozen}=await import('../server/yandex/return-export.mjs')
+  const {projectionHash}=await import('../server/yandex/return-dry-run.mjs')
+  const {digest}=await import('../server/yandex/sync.mjs')
+  const {args}=await scenario()
+  const {rows,objects,...options}=args
+  const projection=[...rows].map(([key,value])=>{
+    const [scope_id,row_id]=key.split(':')
+    if(scope_id==='sessions'||scope_id==='links')value=null
+    if(scope_id==='accounts'){
+      const {uid,email,generation}=value
+      value={uid,email,generation}
+    }
+    return {scope_id,row_id,payload:JSON.stringify(value)}
+  })
+  const revision='frozen-1'
+  const pages=all=>async cursor=>{
+    const n=Number(cursor)
+    return {entries:all.slice(n,n+7),next:n+7>=all.length?null:String(n+7).padStart(6,'0'),revision}
+  }
+  const source={rows:pages(projection),objects:pages([...objects].map(([key,b])=>({key,size:b.length}))),read:k=>objects.get(k)}
+  const inventory=m=>({revision,count:m.size,keys:projectionHash([...m.keys()].sort())})
+  const manifest={rows:inventory(rows),objects:inventory(objects),journal:projectionHash(args.journals),
+    payload:projectionHash(projection.map(r=>[r.scope_id+':'+r.row_id,JSON.parse(r.payload)]).sort(([a],[b])=>a<b?-1:1)),
+    digests:Object.fromEntries([...objects].map(([k,b])=>[k,digest(b)]))}
+  assert.equal((await exportFrozen(source,manifest,options)).sha256,(await reversePlan(args)).sha256)
+  for(const patch of [{rows:pages(projection.slice(1))},{rows:pages([...projection,projection[0]])},
+    {objects:pages([])},{read:()=>Buffer.alloc(4)},{rows:async c=>({...await source.rows(c),revision:'changed'})}])
+    await assert.rejects(exportFrozen({...source,...patch},manifest,options),/EXPORT_MISMATCH/)
+  await assert.rejects(exportFrozen(source,manifest,{...options,journals:[]}),/EXPORT_MISMATCH/)
+})

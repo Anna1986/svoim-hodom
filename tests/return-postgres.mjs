@@ -86,6 +86,17 @@ async function verify(db,tables){
   }
 }
 
+// Cover destination-generated IDs, timestamps and defaults as well as mapped fields.
+async function fingerprint(db,tables){
+  const result=[]
+  for(const {name} of tables){
+    if(name==='recovery.receipt')continue
+    const rows=await db.query("select encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') as h from "+name+" t order by h")
+    result.push([name,rows.rows.map(r=>r.h)])
+  }
+  return projectionHash(result)
+}
+
 async function restore(db,bytes,expected,interrupt=false){
   const {workspace}=await readCopy(bytes,expected)
   assert(workspace)
@@ -97,6 +108,7 @@ async function restore(db,bytes,expected,interrupt=false){
     await db.query('lock table recovery.receipt in access exclusive mode')
     const done=(await db.query('select * from recovery.receipt')).rowCount
     if(!done){
+      for(const {name} of tables)if((await db.query('select 1 from '+name+' limit 1')).rowCount)throw Error('NONEMPTY_TARGET')
       for(const {name,columns,values,generated} of tables){
         if(generated)continue
         const args=columns.map((_,i)=>'$'+(i+1)).join(',')
@@ -106,6 +118,9 @@ async function restore(db,bytes,expected,interrupt=false){
       }
     }
     await verify(db,tables)
+    const hash=await fingerprint(db,tables)
+    if(!done)await db.query('update recovery.receipt set target_hash=$1',[hash])
+    else if((await db.query('select target_hash from recovery.receipt')).rows[0].target_hash!==hash)throw Error('TARGET_CHANGED')
     await db.query('commit')
     return done?'unchanged':'restored'
   }catch(e){await db.query('rollback');throw e}
@@ -194,6 +209,8 @@ async function exercise(db){
     await reader.query("update trip_members set role='viewer'")
     await assert.rejects(restore(reader,bytes,expected),/DRIFT trip_members/)
     assert.equal((await reader.query('select role from trip_members')).rows[0].role,'viewer')
+    await reader.query("update trip_members set role='editor',joined_at='2000-01-01'")
+    await assert.rejects(restore(reader,bytes,expected),/TARGET_CHANGED/)
     console.log('PASS divergent target rejected without overwrite')
   }finally{await reader.end()}
 }

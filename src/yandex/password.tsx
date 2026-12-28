@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { forgetView } from './offline-view'
 import { account, message, signIn, useSyncState } from './sync'
 
-let token = location.pathname==='/account/confirm' ? new URLSearchParams(location.hash.slice(1)).get('token') : null
-if (location.pathname==='/account/confirm') history.replaceState(null,'','/#/trips')
+const pages=location.pathname==='/' && location.hash.startsWith('#/account/confirm?')
+let token = pages?new URLSearchParams(location.hash.split('?')[1]).get('token'):
+  location.pathname==='/account/confirm'?new URLSearchParams(location.hash.slice(1)).get('token'):null
+if (pages || location.pathname==='/account/confirm') history.replaceState(null,'','/#/trips')
 
 export default function Password() {
   const {user,error}=useSyncState()

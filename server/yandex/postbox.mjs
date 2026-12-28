@@ -10,8 +10,9 @@ export function postbox({ sender, origin, iamToken, store, clock, send = fetch }
     // Reserve before any external request. Never refund on failure, because
     // acceptance may be ambiguous when a network response is lost.
     await reserve()
-    const url = new URL('/account/confirm', site)
-    url.hash = new URLSearchParams({ token }).toString()
+    const pages=origin==='https://svoimhodom.online'
+    const url = new URL(pages?'/':'/account/confirm', site)
+    url.hash = (pages?'/account/confirm?':'') + new URLSearchParams({ token }).toString()
     const subject = route === 'signup' ? 'Подтверждение регистрации' : 'Восстановление пароля'
     const result = await send('https://postbox.cloud.yandex.net/v2/email/outbound-emails', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),

@@ -1,4 +1,4 @@
-// Only behind a trusted same-origin /v1 proxy with per-client throttling.
+// Only the gateway service account can invoke the private function.
 import { Driver } from '@ydbjs/core'
 import { AccessTokenCredentialsProvider } from '@ydbjs/auth/access-token'
 import { query } from '@ydbjs/query'
@@ -38,7 +38,18 @@ export function production(store,{PROD_SNAPSHOT:id,PROD_BUCKET:bucket,PROD_SENDE
     },
   })
 }
-export async function handler(event,context){
+export async function gateway(event,run){
+  const h=Object.fromEntries(Object.entries(event.headers??{}).map(([k,v])=>[k.toLowerCase(),v]))
+  if(h.origin!==origin)return {statusCode:403,body:'{}'}
+  const headers={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Cache-Control':'no-store',
+    'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, X-SH-Session'}
+  if(event.httpMethod==='OPTIONS')return {statusCode:h['access-control-request-method']==='POST'?204:403,headers,body:''}
+  if(event.httpMethod!=='POST')return {statusCode:405,headers,body:'{}'}
+  const result=await run({...event,headers:{origin,authorization:h['x-sh-session']}})
+  return {...result,headers:{...result.headers,...headers}}
+}
+export const handler=(event,context)=>gateway(event,input=>invoke(input,context))
+async function invoke(event,context){
   let driver
   try{
     const token=context?.token?.access_token,endpoint=process.env.PROD_YDB

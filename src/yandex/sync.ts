@@ -16,11 +16,18 @@ if(live && location.origin!=='https://svoimhodom.online') throw Error('Wrong sit
 const local = location.origin==='http://127.0.0.1:5192'
 if (!live && !local && (!location.hostname.startsWith('sh-test-') || location.protocol!=='https:' || /(^|\.)svoimhodom\.online$/.test(location.hostname))) throw Error('Test origin required')
 // Keep the HTTPS-only adapter contract. Only the fixed loopback test server uses HTTP.
-const origin=local?'https://loopback.invalid':location.origin
+const gateway=live?document.querySelector<HTMLMetaElement>('meta[name="sh-api"]')?.content:''
+if(live&&!/^https:\/\/[a-z0-9-]+\.apigw\.yandexcloud\.net$/.test(gateway??''))throw Error('Invalid API')
+const origin=live?gateway!:local?'https://loopback.invalid':location.origin
 const send:typeof fetch=async(url,init)=>{
   const target=new URL(String(url))
   if (target.origin!==origin || !target.pathname.startsWith('/v1/')) throw Error('Unexpected endpoint')
-  const response=await fetch(target.pathname,{...init,credentials:location.hostname.endsWith('.localhost')?'same-origin':'omit',signal:AbortSignal.timeout(20000)})
+  const headers=new Headers(init?.headers)
+  if(live&&headers.has('authorization')){
+    headers.set('X-SH-Session',headers.get('authorization')!)
+    headers.delete('authorization')
+  }
+  const response=await fetch(live?target.href:target.pathname,{...init,headers,redirect:'error',credentials:location.hostname.endsWith('.localhost')?'same-origin':'omit',signal:AbortSignal.timeout(20000)})
   if(response.status===401&&new Headers(init?.headers).has('authorization'))lockSession()
   return response
 }

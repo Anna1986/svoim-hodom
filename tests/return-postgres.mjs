@@ -79,7 +79,9 @@ async function restore(db,bytes,expected,interrupt=false){
       for(const {name,columns,values,generated} of tables){
         if(generated)continue
         const args=columns.map((_,i)=>'$'+(i+1)).join(',')
-        for(const row of values)await db.query('insert into '+name+' ('+columns.join(',')+') values ('+args+')',row)
+        const override=name==='support_messages'?' overriding system value':''
+        for(const row of values)await db.query('insert into '+name+' ('+columns.join(',')+')'+override+' values ('+args+')',row)
+        if(override&&values.length)await db.query("select setval(pg_get_serial_sequence('support_messages','id'),max(id)) from support_messages")
         // Inject a real database constraint failure after data, roles, bytes and jobs.
         if(interrupt&&name==='recovery.jobs')await db.query('insert into recovery.jobs select * from recovery.jobs')
       }
@@ -132,7 +134,7 @@ async function rights(db,s){
     await assert.rejects(as(outsider,()=>select(q)),{code:'42501'})
   }
   await as(owner,async()=>{
-    assert.equal((await select('select * from support_messages')).length,2)
+    assert.equal((await select('select * from support_messages')).length,3)
     assert.equal((await select('select * from support_access_log')).length,1)
     assert.equal((await select('select * from planning_comments')).length,0)
     assert.equal((await select('select * from planning_notifications')).length,1)
@@ -157,6 +159,7 @@ async function rights(db,s){
 
 async function exercise(db){
   await db.query(sql('tests/return-target.sql'))
+  await db.query(sql('server/yandex/return-guard.sql'))
   const s=await scenario()
   const plan=await reversePlan(s.args)
   const archive=base+'/synthetic.aead',secret=randomBytes(32),expected=plan.sha256

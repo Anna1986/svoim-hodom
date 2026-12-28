@@ -100,7 +100,7 @@ async function exercise(){
     const rows=values.map(row=>Object.fromEntries(fields.map((k,i)=>[k,row[i]])))
     const cols=fields.map(quote).join(',')
     const expected='select '+cols+' from jsonb_populate_recordset(null::'+name+','+literal(JSON.stringify(rows))+'::jsonb)'
-    if(!generated)sql.push('insert into '+name+'('+cols+') '+expected+';')
+    if(!generated)sql.push('insert into '+name+'('+cols+') '+(name==='support_messages'?'overriding system value ':'')+expected+';')
     const actual='select '+cols+' from '+name
     checks.push(check('not exists (('+expected+' except all '+actual+') union all ('+actual+' except all '+expected+'))',name.replaceAll('.','_')))
   }
@@ -127,22 +127,21 @@ async function exercise(){
         check('not exists(select from records where id not in ('+[s.E,s.F,s.trash].map(literal).join(',')+'))','scope'),
         "select exists(select from records where id="+literal(s.trash)+") as block_trash;")
     }
-    if(role==='owner')access.push(check('(select count(*) from support_messages)=2','thread'),
+    if(role==='owner')access.push(check('(select count(*) from support_messages)=3','thread'),
       check('exists(select from planning_orders where trip_id='+literal(s.delivered)+')','delivery'))
     if(role==='admin')access.push(check('is_admin() and not exists(select from records where user_id='+literal(s.owner)+')','support'))
     access.push('reset role;')
   }
-  const start=recovery.indexOf('create function private.return_visible')
-  const end=recovery.indexOf('-- Extra source')
-  if(start<0||end<=start)throw Error('POLICY_MISSING')
-  sql.push(...access,recovery.slice(start,end),...access.map(q=>q.replace('as block_trash','as candidate_leak')))
+  const guard=readFileSync(new URL('../server/yandex/return-guard.sql',import.meta.url),'utf8')
+  sql.push(...access,guard,...access.map(q=>q.replace('as block_trash','as candidate_leak')))
+  sql.push(...trashChecks(s))
   // Preserve pre-existing history on a retained target. Never replay a thread-local id as a global key.
   sql.push("savepoint history;",
     "insert into support_messages(id,user_id,text,done_at) overriding system value values(1001,"+literal(s.owner)+",'prior',now());",
     "insert into visits(visitor) values(gen_random_uuid());",
     "select setval(pg_get_serial_sequence('support_messages','id'),(select max(id) from support_messages));",
     "insert into support_messages(user_id,text) values("+literal(s.owner)+",'next');",
-    check("exists(select from support_messages where id=1001 and done_at is not null) and exists(select from support_messages where id=1002) and (select count(*) from visits)=1",'history'),
+    check("exists(select from support_messages where id=1001 and done_at is not null) and exists(select from support_messages where id=1002) and (select count(*) from visits)=2",'history'),
     "rollback to history;")
   sql.push("delete from event_members where user_id="+literal(s.guest)+";",
     "set local role authenticated;", "set local request.jwt.claim.sub="+literal(s.guest)+";",
@@ -173,9 +172,45 @@ async function run(){
   }finally{await db.close()}
   console.log('PASS isolated catalog, synthetic projection and four SQL identities')
   console.log('PASS candidate restrictions and event revocation')
-  if(blocked)throw Error('BLOCK_TRASH')
+  if(!blocked)throw Error('BASELINE_CHANGED')
+  console.log('PASS original BLOCK_TRASH reproduced and guarded viewer/editor, RPC and file checks')
 }
 run().catch(e=>{
-  console.error(['UNTRUSTED_CATALOG','REPLAY_FAILED','BLOCK_TRASH'].includes(e.message)?e.message:'CATALOG_CHECK_FAILED')
+  console.error(['UNTRUSTED_CATALOG','REPLAY_FAILED','BASELINE_CHANGED'].includes(e.message)?e.message:'CATALOG_CHECK_FAILED')
   process.exitCode=1
 })
+
+function trashChecks(s){
+  const owner=literal(s.owner),member=literal(s.outsider),trip=literal(s.T),item=literal(s.E)
+  const sql=['savepoint permissions;']
+  const as=(uid,...queries)=>sql.push('set local role authenticated;',
+    'set local request.jwt.claim.sub='+literal(uid)+';',...queries,'reset role;')
+  const files=visible=>check('(select count(*) from storage.objects)='+(visible?1:0),'storage')
+  const event=visible=>check('jsonb_array_length(public.my_events())='+(visible?1:0),'rpc_event')
+  const records=visible=>check('(select count(*) from records where trip_id='+trip+')='+(visible?4:0),'scope')
+  const write=ok=>"do $$begin update records set updated_at=updated_at+1 where id="+item+
+    "; if found is distinct from "+ok+" then raise exception 'CHECK_write'; end if; end$$;"
+  const rpcDenied="do $$begin perform public.trip_people("+owner+","+trip+
+    "); raise exception 'CHECK_people'; exception when raise_exception then if sqlerrm<>'forbidden' then raise; end if; end$$;"
+  const hide="update records set data=data||'{\"trashedAt\":1}'::jsonb where id="+trip+";"
+  for(const role of ['viewer','editor']){
+    sql.push("insert into trip_members(owner_id,trip_id,user_id,role) values("+[owner,trip,member,literal(role)].join(',')+");")
+    as(s.outsider,records(true),files(true),write(role==='editor'),
+      check('exists(select from trip_people('+owner+','+trip+'))','roster'))
+    if(role==='editor')as(s.outsider,
+      "do $$begin "+hide+" raise exception 'CHECK_editor_trash'; exception when insufficient_privilege then null; end$$;")
+    as(s.guest,event(true),files(true))
+    as(s.owner,hide,records(true),files(true),check("exists(select from records where id="+trip+" and data ? 'trashedAt')",'trash'))
+    as(s.outsider,records(false),files(false),write(false),rpcDenied,
+      "do $$begin delete from storage.objects; if found then raise exception 'CHECK_delete'; end if; end$$;")
+    as(s.guest,event(false),files(false),check('not exists(select from records)','guest'))
+    as(s.owner,"update records set data=data-'trashedAt' where id="+trip+";")
+    as(s.outsider,records(true),files(true),write(role==='editor'))
+    as(s.guest,event(true),files(true))
+    as(s.owner,'delete from trip_members where trip_id='+trip+' and user_id='+member+';')
+    as(s.outsider,records(false),files(false),write(false),rpcDenied,
+      "do $$begin delete from storage.objects; if found then raise exception 'CHECK_delete'; end if; end$$;")
+  }
+  sql.push('rollback to permissions;')
+  return sql
+}

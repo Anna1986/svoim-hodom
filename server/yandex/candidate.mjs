@@ -2,6 +2,7 @@
 // change rows. Build a separate, inactive working namespace from the snapshot.
 import {isDeepStrictEqual} from 'node:util'
 import {memberships} from './legacy-acl.mjs'
+import {historyRows} from './history.mjs'
 import {digest} from './sync.mjs'
 import {rehearse} from './rehearsal.mjs'
 
@@ -9,13 +10,13 @@ const validId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id)
 const check=(ok,message='SNAPSHOT_INCONSISTENT')=>{if(!ok)throw Error(message)}
 const equal=isDeepStrictEqual
 
-export async function prepareCandidate(id,store,objects){
+export async function prepareCandidate(id,store,objects,approval){
   check(validId(id),'CHECK_SNAPSHOT_ID')
   const prefix='staging/'+id+'/', target='candidate/'+id+'/'
   const summary=await store(tx=>tx.get('verified-stages',id))
   check(summary?.archiveVerified===true,'SNAPSHOT_NOT_VERIFIED')
   const already=await store(tx=>tx.get('ready-candidates',id))
-  if(already!==undefined){check(equal(already,summary));return summary}
+
   const archiveRow=await store(tx=>tx.get(prefix+'migration-archive','source'))
   check(validId(archiveRow?.sha256)&&archiveRow.key===digest('source-archive-v1/'+archiveRow.sha256))
   const archive=await objects('GET',archiveRow.key)
@@ -25,6 +26,9 @@ export async function prepareCandidate(id,store,objects){
     Array.isArray(data.users)&&Array.isArray(data.profiles)&&data.history)
   const historyCounts=Object.fromEntries(Object.entries(data.history).map(([k,v])=>{check(Array.isArray(v));return [k,v.length]}))
   check(equal(archiveRow.historyCounts,historyCounts)&&equal(summary.historyCounts,historyCounts))
+  const working=historyRows(data,id,approval)
+  const marker={...summary,historyVersion:1}
+  if(already!==undefined){check(equal(already,marker),'CANDIDATE_CONFLICT');return summary}
   const files=new Map()
   for(const meta of data.objects){
     const r=data.records.find(r=>!r.deleted&&r.kind==='attachment'&&r.user_id+'/'+r.id===meta.path)
@@ -60,6 +64,8 @@ export async function prepareCandidate(id,store,objects){
     }).then(rows=>verified.push(...rows))
   }
   check(digest(JSON.stringify(verified))===id)
+  // The immutable stage and its digest stay unchanged. Only hydrate the writable namespace.
+  verified.push(...working)
   for(let i=0;i<verified.length;i+=8){
     const batch=verified.slice(i,i+8)
     await store(async tx=>{
@@ -78,8 +84,11 @@ export async function prepareCandidate(id,store,objects){
   }
   await store(async tx=>{
     const ready=await tx.get('ready-candidates',id)
-    if(ready===undefined)await tx.put('ready-candidates',id,summary)
-    else check(equal(ready,summary))
+    if(ready===undefined){
+      check(equal(await tx.get(target+'workspace-role','admin'),approval?{uid:approval.uid}:undefined),'ADMIN_MISMATCH')
+      await tx.put('ready-candidates',id,marker)
+    }
+    else check(equal(ready,marker))
   })
   return summary
 }
@@ -88,7 +97,8 @@ export function candidateStore(store,id){
   check(validId(id),'CHECK_SNAPSHOT_ID')
   const prefix='candidate/'+id+'/'
   return work=>store(async tx=>{
-    if((await tx.get('ready-candidates',id))?.archiveVerified!==true)throw Error('CANDIDATE_NOT_READY')
+    const marker=await tx.get('ready-candidates',id)
+    if(marker?.archiveVerified!==true||marker.historyVersion!==1)throw Error('CANDIDATE_NOT_READY')
     return work({
       get:(s,k)=>tx.get(prefix+s,k),
       after:(s,k,n)=>tx.after(prefix+s,k,n),

@@ -36,10 +36,17 @@ export function workspaceProjection(db,baseline,review,cutoff){
       case 'accounts':check(user(v.uid)&&digest(ids.get(v.uid))===id,'UNMAPPED_ACCOUNT');break
       case 'directory':check(user(id)&&id===v.id);break
       case 'import-owners':check(legacy.has(id)&&digest(ids.get(id))===v);break
-      case 'test-admins':
-        check(user(id)&&typeof v.enabled==='boolean')
-        if(v.enabled)admins.push(id)
-        else history.push({type,id,enabled:false})
+      case 'workspace-role':
+        check(scope===type&&id==='admin'&&user(v.uid)&&equal(v,{uid:v.uid}),'ADMIN_MISMATCH')
+        admins.push(v.uid)
+        break
+      case 'visits':
+        check(['supabase','yandex'].includes(t)&&uuid(v.visitor)&&id===v.day+'/'+v.visitor&&stamp(v.day))
+        history.push({type,scope,id,value:v})
+        break
+      case 'source-totals':
+        check(id==='supabase')
+        history.push({type,scope,id,value:v})
         break
       case 'orders':{
         check(uuid(id)&&v.id===id&&user(v.customer_id)&&Number.isSafeInteger(v.version)&&v.version>0)
@@ -124,7 +131,7 @@ export function workspaceProjection(db,baseline,review,cutoff){
         break
       }
       case 'support-chat':
-        check(user(t)&&Number.isSafeInteger(v.id)&&id===String(Number.MAX_SAFE_INTEGER-v.id)&&
+        check(user(t)&&(!v.origin||v.origin==='supabase'&&v.user_id===t&&(v.done_at===null||stamp(v.done_at)))&&Number.isSafeInteger(v.id)&&id===String(Number.MAX_SAFE_INTEGER-v.id)&&
           typeof v.from_admin==='boolean'&&stamp(v.created_at)&&(!v.read_at||stamp(v.read_at)))
         messages.push({...v,user_id:t})
         break
@@ -141,6 +148,20 @@ export function workspaceProjection(db,baseline,review,cutoff){
     }
   }
   check(equal(admins,[...review.admins].sort()),'ADMIN_MISMATCH')
+  // Original support IDs were global. Allocate new thread-local messages only
+  // above that range, retaining the mapping in the frozen workspace receipt.
+  const imported=messages.filter(m=>m.origin==='supabase')
+  const keys=new Set(imported.map(m=>m.id))
+  check(keys.size===imported.length,'MESSAGE_COLLISION')
+  const totals=get('source-totals','supabase')
+  check((totals?.messages??0)===imported.length&&
+    (totals?.visits??0)===history.filter(e=>e.scope==='visits/supabase').length,'HISTORY_MISMATCH')
+  let next=imported.reduce((n,m)=>Math.max(n,m.id),0)
+  messages.sort((a,b)=>a.id-b.id||compare(a.user_id,b.user_id))
+  for(const m of messages){
+    m.target_id=m.origin==='supabase'?m.id:++next
+    check(Number.isSafeInteger(m.target_id)&&m.target_id>0)
+  }
   const opens=new Map(),closed=new Set()
   for(const e of audit)if(e.kind==='open'){
     check(!opens.has(e.grantId))

@@ -8,7 +8,7 @@ import {sourceReader} from './migration-source.mjs'
 import {prepareCandidate} from './candidate.mjs'
 
 const reply=(statusCode,data)=>({statusCode,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(data)})
-const allowed=new Set(['CHECK_SUPABASE_SECRET_KEY','SOURCE_READ_FAILED','SOURCE_SIZE_LIMIT',
+const allowed=new Set(['ADMIN_MISMATCH','INVALID_HISTORY','THREAD_CAPACITY','CHECK_SUPABASE_SECRET_KEY','SOURCE_READ_FAILED','SOURCE_SIZE_LIMIT',
   'SOURCE_TABLE_COUNT_FAILED','SOURCE_CHANGED','SOURCE_TABLE_PAGE_FAILED','SOURCE_TABLE_KEY_FAILED',
   'SOURCE_AUTH_FAILED','SOURCE_STORAGE_LIST_FAILED','SOURCE_STORAGE_LAYOUT','UNSUPPORTED_ACTIVE_DATA','SOURCE_FILE_SET_MISMATCH',
   'CHECK_SNAPSHOT_ID','SNAPSHOT_NOT_VERIFIED','SNAPSHOT_INCONSISTENT','CANDIDATE_CONFLICT','CANDIDATE_READBACK_FAILED','SELECT_SNAPSHOT_ID'])
@@ -36,7 +36,9 @@ export async function handler(event,context){
         if(rows.length!==1)throw Error('SELECT_SNAPSHOT_ID')
         id=rows[0].row_id
       }
-      const counts=await prepareCandidate(id,store,objects)
+      const approval={uid:process.env.APPROVED_ADMIN_UUID,snapshot:process.env.APPROVED_ADMIN_SNAPSHOT}
+      if(!approval.uid||!approval.snapshot)throw Error('ADMIN_MISMATCH')
+      const counts=await prepareCandidate(id,store,objects,approval)
       return reply(200,{check:'CANDIDATE_READY',snapshot:id,counts})
     }
     stage='STAGING'

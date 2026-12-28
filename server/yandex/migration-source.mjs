@@ -82,9 +82,9 @@ export function sourceReader(secret,send=fetch){
       const response=await request('/auth/v1/admin/users',{page,per_page:pageSize})
       const part=(await json(response)).users
       check(Array.isArray(part)&&part.length<=pageSize,'SOURCE_AUTH_FAILED')
-      for(const {id,email,email_confirmed_at} of part){
+      for(const {id,email,email_confirmed_at,created_at=null,last_sign_in_at=null} of part){
         check(valid(id)&&!seen.has(id)&&typeof email==='string'&&typeof email_confirmed_at==='string','SOURCE_AUTH_FAILED')
-        seen.add(id);result.push({id,email,email_confirmed_at})
+        seen.add(id);result.push({id,email,email_confirmed_at,created_at,last_sign_in_at})
       }
       if(part.length<pageSize)return result.sort((a,b)=>a.id.localeCompare(b.id))
     }

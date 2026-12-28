@@ -61,7 +61,7 @@ export async function reversePlan({baseline,sourceHash,destination,rows,objects,
   const db=new Map()
   for(const [k,v] of rows){
     // A return that would silently discard these product relationships is unsafe.
-    check(review||!/^(test-admins:|orders:|comments\/|alerts\/|event-members\/|guest\/|support-(grants:|audit\/|chat\/))/.test(k),'UNSUPPORTED_RETURN_SCOPE')
+    check(review||!/^(test-admins:|workspace-role:|source-totals:|visits\/|orders:|comments\/|alerts\/|event-members\/|guest\/|support-(grants:|audit\/|chat\/))/.test(k),'UNSUPPORTED_RETURN_SCOPE')
     put(db,k,v)
   }
   const workspace=review?workspaceProjection(db,baseline,review,cutoff):null

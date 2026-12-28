@@ -24,7 +24,7 @@ export async function seed(store,objects,email){
     const prior=await tx.get('deployment','seed')
     if(prior===mark)return true
     if(prior!==undefined)throw Error('Seed changed')
-    for(const scope of ['accounts','trips','directory','profiles','import-owners','test-admins'])
+    for(const scope of ['accounts','trips','directory','profiles','import-owners','workspace-role'])
       if((await tx.after(scope,'',1)).length)throw Error('Nonempty target')
     return false
   }

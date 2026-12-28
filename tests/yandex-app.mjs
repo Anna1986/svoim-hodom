@@ -79,6 +79,6 @@ export async function enablePlanner(email){
   if(!email.endsWith('@example.invalid'))throw Error('Test accounts only')
   await store(async tx=>{
     const {uid}=await tx.get('accounts',digest(email))
-    await tx.put('test-admins',uid,{enabled:true})
+    await tx.put('workspace-role','admin',{uid})
   })
 }

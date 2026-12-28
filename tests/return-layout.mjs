@@ -20,7 +20,9 @@ export function layout({restored:r,files,recovery,manifest},expected){
   })))
   table('admins','user_id',w.admins.map(user_id=>({user_id})))
   // Source message IDs are only unique per thread. Retain originals in recovery.workspace.
-  table('support_messages','user_id text created_at from_admin read_at',[...w.messages].sort((a,b)=>a.id-b.id))
+  table('support_messages','id user_id text created_at from_admin read_at done_at',
+    w.messages.map(m=>({...m,id:m.target_id,done_at:m.done_at??null})))
+  table('visits','day visitor',w.history.filter(h=>h.scope==='visits/supabase').map(h=>h.value))
   table('support_access_log','user_id admin_id at',w.audit.filter(e=>e.kind==='view').map(e=>({...e,admin_id:e.actor})))
   // The older support RPC returns broader data. Consent cannot cross that boundary.
   table('support_grants','user_id',[])

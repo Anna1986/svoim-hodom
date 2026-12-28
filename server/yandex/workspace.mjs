@@ -11,7 +11,7 @@ const valid=s=>typeof s==='string'&&/^[\w-]{1,80}$/.test(s)
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s)
 const text=(s,max=4000)=>typeof s==='string'&&s.length<=max
 const date=n=>new Date(n).toISOString()
-const admin=async(tx,uid)=>(await tx.get('test-admins',uid))?.enabled===true
+const admin=async(tx,uid)=>(await tx.get('workspace-role','admin'))?.uid===uid
 const bounded=async(tx,scope)=>{
   const rows=await tx.after(scope,'',101)
   if(rows.length>100)throw new ApiError(413,'test_capacity')
@@ -19,6 +19,29 @@ const bounded=async(tx,scope)=>{
 }
 const person=async(tx,user_id)=>({user_id,name:(await tx.get('profiles',user_id))?.name??'',
   email:(await tx.get('directory',user_id))?.email??''})
+
+// Source dates are calendar labels, not timestamps. Never shift or merge visitor IDs.
+async function traffic(tx,now,requested){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(now)
+  const day=requested??date(Date.parse(today)-86400000).slice(0,10)
+  requireInput(typeof day==='string'&&/^\d{4}-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&
+    date(Date.parse(day)).slice(0,10)===day&&day<today)
+  const totals=await tx.get('source-totals','supabase')
+  const bySource={}
+  for(const source of ['supabase','yandex']){
+    const rows=await tx.after('visits/'+source,'',10001)
+    if(rows.length>10000||source==='supabase'&&rows.length!==(totals?.visits??0))throw new ApiError(409,'inventory_mismatch')
+    const closed=rows.filter(r=>r.day<=day)
+    const last=rows.at(-1)?.day
+    const unique=n=>new Set(closed.filter(v=>Date.parse(day)-Date.parse(v.day)<n*86400000).map(v=>v.visitor)).size
+    const daily=new Map()
+    for(const v of closed)if(Date.parse(day)-Date.parse(v.day)<30*86400000)daily.set(v.day,(daily.get(v.day)??0)+1)
+    bySource[source]=rows.length?{last_observed:last,visitors_total:unique(Infinity),
+      visitors_today:last>=day?unique(1):null,visitors_7d:last>=day?unique(7):null,
+      visitors_30d:last>=day?unique(30):null,visits_by_day:[...daily].map(([day,n])=>({day,n}))}:null
+  }
+  return {closed_day:day,timezone:'Europe/Samara',by_source:bySource,shares_at_snapshot:totals?.shares_active??null}
+}
 
 function details(d){
   const day=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&date(Date.parse(s)).slice(0,10)===s
@@ -191,7 +214,7 @@ async function support(tx,uid,b,now,isAdmin){
   }
   if(action==='support-threads'||action==='admin-users'||action==='admin-stats'){
     const result=[]
-    let trips=0,items=0,files=0,recent=0
+    let trips=0,items=0,files=0,recent=0,dated=true
     for(const u of await bounded(tx,'directory')){
       if(action==='support-threads'){
         const chat=await tx.after('support-chat/'+u.id,'',100)
@@ -199,19 +222,22 @@ async function support(tx,uid,b,now,isAdmin){
           last_from_admin:chat[0].from_admin,unread:chat.filter(m=>!m.from_admin&&!m.read_at).length})
         continue
       }
-      const owned=(await bounded(tx,'owned/'+u.id)).filter(t=>!t.trash)
+      const owned=await bounded(tx,'owned/'+u.id)
       result.push({...u,trips_count:owned.length})
       if(action!=='admin-stats')continue
       trips+=owned.length
       for(const t of owned)for(const row of await bounded(tx,'records/'+t.id)){
         if(row.deleted)continue
+        if(row.kind==='trip'&&!Number.isFinite(row.data.createdAt))dated=false
         if(row.kind==='trip'&&row.data.createdAt>=now-604800000)recent++
         if(row.kind==='item'){items++;files+=(await bounded(tx,'files/'+t.id+'/'+row.id)).length}
       }
     }
     if(action!=='admin-stats')return result
-    return {users_total:result.length,users_7d:result.filter(u=>Date.parse(u.created_at)>=now-604800000).length,
-      trips_total:trips,trips_7d:recent,items_total:items,files_total:files,shares_active:0}
+    return {...await traffic(tx,now,b.day),users_total:result.length,users_active_7d:null,
+      visitors_today:null,visitors_7d:null,visitors_30d:null,visitors_total:null,visits_by_day:[],
+      users_7d:result.every(u=>u.created_at)?result.filter(u=>Date.parse(u.created_at)>=now-604800000).length:null,
+      trips_total:trips,trips_7d:dated?recent:null,items_total:items,files_total:files,shares_active:null}
   }
   deny()
 }

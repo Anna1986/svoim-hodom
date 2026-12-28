@@ -10,8 +10,8 @@ function fixture({changed=false,damaged=false,active=false,extraFile=false}={}){
   const users=[{id:uid,email:'demo@example.invalid',email_confirmed_at:'2026-01-01',encrypted_password:'never-copy'}]
   const records=['trip','item','attachment'].map((kind,i)=>({kind,id:['t','i','f'][i],user_id:uid,deleted:false,trip_id:'t',
     updated_at:1,data:[{title:'Synthetic trip',id:'t',budgetLimit:{currency:'RUB',amountMinor:100}},{tripId:'t',id:'i'},{id:'f',ownerType:'item',ownerId:'i',size:3}][i]}))
-  const tables={records,profiles:[{user_id:uid,name:'Test'}],shares:[{token:'old-bearer',user_id:uid,trip_id:'t'}],
-    visits:Array.from({length:105},(_,i)=>({day:'2026-01-01',visitor:String(i).padStart(3,'0')})),
+  const tables={records,profiles:[{user_id:uid,name:'Test'}],shares:[{revoked_at:null,token:'old-bearer',user_id:uid,trip_id:'t'}],
+    visits:Array.from({length:105},(_,i)=>({day:'2026-01-01',visitor:uid.slice(0,-3)+String(i).padStart(3,'0')})),
     trip_members:active?[{owner_id:uid,trip_id:'t',user_id:'other'}]:[]}
   let metaReads=0,fileReads=0
   async function send(url,init){
@@ -199,3 +199,90 @@ test('private cabinet check rejects HTTP and invalid snapshots before opening YD
   }
 })
 import {digest} from '../server/yandex/sync.mjs'
+
+import {workspace} from '../server/yandex/workspace.mjs'
+import {historyRows} from '../server/yandex/history.mjs'
+import {randomUUID} from 'node:crypto'
+
+test('verified history to workspace, explicit admin pin, Samara closed day, retry without overwrites',async()=>{
+  const source=await sourceReader(key,fixture()).snapshot()
+  const data=JSON.parse(source.archive),h=data.history
+  const stamp='2026-01-01T08:00:00Z',admin=randomUUID()
+  for(const id of [admin,...Array.from({length:4},()=>randomUUID())]){
+    data.users.push({id,email:id+'@example.invalid',email_confirmed_at:stamp})
+    data.profiles.push({user_id:id,name:null})
+  }
+  const add=(kind,id,fields={},deleted=false)=>data.records.push({user_id:uid,trip_id:'t',id,kind,updated_at:2,deleted,data:{id,...fields}})
+  for(let i=0;i<9;i++){
+    const id=randomUUID()
+    data.records.push({user_id:uid,trip_id:id,id,kind:'trip',updated_at:2,deleted:false,data:{id,...(i?{}:{trashedAt:1})}})
+  }
+  for(let i=0;i<14;i++)add('item',randomUUID(),{tripId:'t'})
+  for(let i=0;i<6;i++){
+    const id=randomUUID(),path=uid+'/'+id,bytes=Buffer.from('data-'+i)
+    add('attachment',id,{ownerType:'item',ownerId:'i',size:bytes.length})
+    source.files.set(path,bytes)
+    data.objects.push({path,size:bytes.length,sha256:digest(bytes)})
+  }
+  for(const [kind,n] of [['trip',1],['item',14],['attachment',5]])for(let i=0;i<n;i++)add(kind,randomUUID(),{},true)
+  assert.equal(data.records.length,52)
+  h.admins=[{user_id:admin}]
+  h.support_messages=[2,9,17].map(id=>({id,user_id:uid,text:'synthetic '+id,created_at:stamp,
+    read_at:id===2?stamp:null,done_at:id===2?stamp:null,from_admin:id===17}))
+  const visitors=Array.from({length:194},()=>randomUUID())
+  h.visits=['2026-01-01','2026-01-02'].flatMap(day=>visitors.map(visitor=>({day,visitor})))
+  const historyCounts=Object.fromEntries(Object.entries(h).map(([k,v])=>[k,v.length]))
+  const {rows,objects}=setup()
+  const db=transactional(run=>run({
+    get:(s,k)=>rows.get(s+':'+k),
+    write:(s,k,v)=>v===undefined?rows.delete(s+':'+k):rows.set(s+':'+k,v),
+    range:(s,k,n)=>[...rows.keys()].filter(x=>x.startsWith(s+':')&&x>s+':'+k).sort().slice(0,n).map(x=>[x.slice(s.length+1),rows.get(x)])
+  }))
+  const {id}=await stageSnapshot({...source,...data,archive:Buffer.from(JSON.stringify(data)),historyCounts},db,objects)
+  const approval={snapshot:id,uid:admin}
+  for(const bad of [undefined,{...approval,uid},{...approval,snapshot:'a'.repeat(64)}])
+    await assert.rejects(prepareCandidate(id,db,objects,bad),/ADMIN_MISMATCH/)
+  for(const corrupt of [x=>x.admins.push({user_id:uid}),x=>x.support_messages.push(x.support_messages[0]),
+    x=>x.visits.push(x.visits[0]),x=>x.support_messages[0].user_id=randomUUID(),x=>x.visits[0].day='2026-02-30']){
+    const copy=structuredClone(data)
+    corrupt(copy.history)
+    assert.throws(()=>historyRows(copy,id,approval))
+  }
+  assert(!rows.has('ready-candidates:'+id))
+  await prepareCandidate(id,db,objects,approval)
+  const store=candidateStore(db,id)
+  const now=Date.parse('2026-01-02T20:00:00Z')
+  const api=createHandler(store,{workspace,objects,clock:()=>now,limit:()=>true})
+  async function act(user,action,fields={},status=200){
+    const token=user.padEnd(43,'x'),account=digest(data.users.find(u=>u.id===user).email)
+    await store(async tx=>{
+      await tx.put('accounts',account,{...await tx.get('accounts',account),pendingActivation:false})
+      await tx.put('sessions',digest(token),{account,generation:0,until:now+1})
+    })
+    const res=await api({path:'/v1/workspace',headers:{authorization:'Bearer '+token},httpMethod:'POST',body:JSON.stringify({action,...fields})})
+    assert.equal(res.statusCode,status,action)
+    return JSON.parse(res.body)
+  }
+  await store(tx=>tx.put('test-admins',uid,{enabled:true}))
+  await act(uid,'admin-stats',{},403)
+  await act(admin,'support-view',{userId:uid},403)
+  const stats=await act(admin,'admin-stats')
+  assert.deepEqual([stats.users_total,stats.trips_total,stats.items_total,stats.files_total],[6,10,15,7])
+  assert.equal(stats.closed_day,'2026-01-02')
+  assert.equal(stats.by_source.supabase.visitors_7d,194)
+  assert.equal(stats.by_source.supabase.visits_by_day.length,2)
+  assert.equal(stats.by_source.yandex,null)
+  assert.equal(stats.shares_at_snapshot,1)
+  assert.equal(stats.shares_active,null)
+  await act(admin,'admin-stats',{day:'2026-01-03'},400)
+  assert.deepEqual(await act(uid,'support-messages'),h.support_messages.map(m=>({...m,origin:'supabase'})))
+  await act(uid,'support-read')
+  await act(admin,'support-send',{userId:uid,key:randomUUID(),text:'after'})
+  await prepareCandidate(id,db,objects,approval)
+  const messages=await act(uid,'support-messages')
+  assert.equal(messages.length,4)
+  assert.equal(messages[2].read_at,new Date(now).toISOString())
+  assert.equal(messages[0].done_at,stamp)
+  await store(tx=>tx.remove('visits/supabase',h.visits[0].day+'/'+visitors[0]))
+  await act(admin,'admin-stats',{},409)
+})

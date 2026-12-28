@@ -17,7 +17,7 @@ function fixture(){
     rows.set('accounts:'+uid,{uid,generation:1})
     rows.set('directory:'+uid,{id:uid,email:uid+'@example.invalid'})
   }
-  rows.set('test-admins:'+admin,{enabled:true})
+  rows.set('workspace-role:admin',{uid:admin})
   const store=transactional(run=>run({
     get:(s,k)=>rows.get(s+':'+k),
     write:(s,k,v)=>v===undefined?rows.delete(s+':'+k):rows.set(s+':'+k,v),
@@ -146,7 +146,7 @@ test('support needs independent role and live explicit consent, excludes files, 
   advance(86400001)
   await act(admin,'support-view',target,403)
   await open()
-  rows.delete('test-admins:'+admin)
+  rows.delete('workspace-role:admin')
   await act(admin,'support-view',target,403)
   assert.equal((await act(customer,'support-log')).length,1)
 })

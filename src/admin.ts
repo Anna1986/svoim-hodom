@@ -24,11 +24,15 @@ export async function isAdmin(): Promise<boolean> {
   return !error && data === true
 }
 
+type Traffic = { visitors_today: number | null; visitors_7d: number | null; visitors_30d: number | null; visitors_total: number }
 export interface Stats {
-  visitors_today: number; visitors_7d: number; visitors_30d: number; visitors_total: number
+  closed_day?: string
+  by_source?: Record<string, Traffic | null>
+  shares_at_snapshot?: number | null
+  visitors_today: number | null; visitors_7d: number | null; visitors_30d: number | null; visitors_total: number | null
   visits_by_day: { day: string; n: number }[]
-  users_total: number; users_7d: number; users_active_7d: number
-  trips_total: number; trips_7d: number; items_total: number; files_total: number; shares_active: number
+  users_total: number; users_7d: number | null; users_active_7d: number | null
+  trips_total: number; trips_7d: number | null; items_total: number; files_total: number; shares_active: number | null
 }
 
 export async function adminStats(): Promise<Stats> {

@@ -15,9 +15,9 @@ test('verified legacy snapshot stages both ACL indexes with original UUIDs and r
   const {args,guest,trash,owner,T,outsider}=await scenario()
   const {records,profiles,trip_members}=args.baseline
   const users=args.review.identities.filter(u=>args.baseline.users.includes(u.id)).map(u=>({...u,email_confirmed_at:'2026-01-01'}))
-  const history={trip_members}
+  const history={trip_members,admins:[],support_messages:[],visits:[],support_grants:[],support_access_log:[],shares:[]}
   const archive=Buffer.from(JSON.stringify({format:'source-projection-v1',users,profiles,records,objects:[],history}))
-  const source={records,profiles,users,trip_members,archive,files:new Map(),historyCounts:{trip_members:2}}
+  const source={records,profiles,users,trip_members,archive,files:new Map(),historyCounts:Object.fromEntries(Object.entries(history).map(([k,v])=>[k,v.length]))}
   const db=new Map(),files=new Map()
   const store=run=>run({get:(s,k)=>db.get(s+':'+k),put:(s,k,v)=>db.set(s+':'+k,v)})
   const objects=(m,k,v)=>m==='PUT'?files.set(k,v):files.get(k)

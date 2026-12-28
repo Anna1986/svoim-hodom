@@ -10,7 +10,7 @@ import {journal,projectionHash} from '../server/yandex/return-dry-run.mjs'
 // Exercise actual application endpoints. Mail and object storage never leave this process.
 export async function scenario(){
   const owner=randomUUID(),T=randomUUID(),E=randomUUID(),F=randomUUID(),trash=randomUUID()
-  const initial={id:owner,email:'owner@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'}
+  const initial={id:owner,email:'owner@example.invalid',email_confirmed_at:'2026-01-01T00:00:00.000Z'}
   const old=[initial,...['guest','outsider'].map(n=>({...initial,id:randomUUID(),email:n+'@example.invalid'}))]
   const users=old.map(u=>u.id),profiles=users.map(user_id=>({user_id,name:null}))
   const records=[T,trash].map(id=>({user_id:owner,id,trip_id:id,kind:'trip',data:{id,title:'Old'},deleted:false,updated_at:1}))
@@ -47,7 +47,7 @@ export async function scenario(){
   }
   assert.equal(await register('owner'),owner)
   const admin=await register('planner'),guest=await register('guest'),outsider=await register('outsider')
-  rows.set('test-admins:'+admin,{enabled:true})
+  rows.set('workspace-role:admin',{uid:admin})
   const act=(uid,action,b={})=>call(uid,'workspace',{action,...b})
   const write=(tripId,data)=>call(owner,'sync',{tripId,cursor:0,operations:[
     {key:randomUUID(),base:tripId===data.id?1:0,id:data.id,kind:data.id===tripId?'trip':'item',deleted:false,data}]})
@@ -79,6 +79,12 @@ export async function scenario(){
   await act(admin,'support-view',{userId:owner})
   await act(owner,'support-close')
   await act(guest,'support-open',{note:'test',hours:24})
+  rows.set('support-chat/'+owner+':'+String(Number.MAX_SAFE_INTEGER-17),{
+    id:17,origin:'supabase',user_id:owner,from_admin:false,text:'prior',created_at:initial.email_confirmed_at,
+    done_at:initial.email_confirmed_at,read_at:initial.email_confirmed_at})
+  const visitor=randomUUID()
+  rows.set('visits/supabase:2026-01-01/'+visitor,{day:'2026-01-01',visitor})
+  rows.set('source-totals:supabase',{messages:1,visits:1,shares_active:0})
   await act(owner,'support-send',{text:'test',key:randomUUID()})
   await act(admin,'support-send',{userId:owner,text:'reply',key:randomUUID()})
   await act(owner,'support-read')

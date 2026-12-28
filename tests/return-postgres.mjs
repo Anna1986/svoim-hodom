@@ -43,7 +43,9 @@ import {layout} from './return-layout.mjs'
 async function verify(db,tables){
   const sorted=rows=>rows.map(row=>projectionHash(row)).sort()
   for(const {name,columns,values} of tables){
-    const read=await db.query({text:'select '+columns.join(',')+' from '+name,rowMode:'array'})
+    // A PostgreSQL DATE has no time zone. Avoid the driver's local-midnight conversion.
+    const fields=name==='visits'?"to_char(day,'YYYY-MM-DD'),visitor":columns.join(',')
+    const read=await db.query({text:'select '+fields+' from '+name,rowMode:'array'})
     const actual=read.rows.map(row=>row.map((value,i)=>{
       if(value instanceof Date)return value.toISOString()
       if(value!==null&&read.fields[i].dataTypeID===20)return Number(value)

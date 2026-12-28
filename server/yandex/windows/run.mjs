@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline/promises'
 import {stdin,stdout} from 'node:process'
-import {Stop,ensure,apiClient,deploy,hash,nameFor,originFor} from './cloud.mjs'
+import {operation,Stop,ensure,apiClient,deploy,hash,nameFor,originFor} from './cloud.mjs'
 import {bridge} from './bridge.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
@@ -42,9 +42,9 @@ async function main(){
       renameSync(file+'.tmp',file)
     }
     if(mode==='Inventory'){
-      ensure(state.name===name&&state.cloud===cloud,'STATE_MISSING')
+      ensure(state.operation===operation&&state.name===name&&state.cloud===cloud,'STATE_MISSING')
       console.log('Local inventory only. Verify cloud, ownership labels, IDs and contents before manual removal.')
-      console.log(JSON.stringify({name,mark:state.mark,ids:state.ids,expires:state.end?new Date(state.end).toISOString():null}))
+      console.log(JSON.stringify({operation,name,mark:state.mark,ids:state.ids,expires:state.end?new Date(state.end).toISOString():null}))
       return
     }
     if(write||mode==='Start')ensure(Number.isSafeInteger(budget)&&budget>0&&budget<=10000&&

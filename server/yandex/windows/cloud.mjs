@@ -10,7 +10,9 @@ const urls={folders:rm+'/folders',serviceAccounts:'https://iam.api.cloud.yandex.
   databases:'https://ydb.api.cloud.yandex.net/ydb/v1/databases',functions:funcs+'/functions',
   versions:funcs+'/versions',buckets:storage}
 const id=value=>{ensure(typeof value==='string'&&/^[a-z0-9-]{6,64}$/.test(value),'INVALID_RESOURCE_ID');return value}
-export const nameFor=cloud=>'sh-test-'+hash('sh43-'+id(cloud)).slice(0,14)
+// One fixed operation, not a timestamp or a user-selectable run ID.
+export const operation='sh43-20261228'
+export const nameFor=cloud=>'sh-test-261228-'+hash('sh43-'+id(cloud)).slice(0,14)
 export const originFor=cloud=>'https://'+nameFor(cloud)+'.localhost:5443'
 export function emailSettings(sender,recipients){
   const valid=email=>typeof email==='string' && /^[a-z0-9._+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,30}$/i.test(email) && email.length<=254
@@ -88,7 +90,7 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
     ensure(!rows.some(r=>r.subject?.type==='system'||['allUsers','allAuthenticatedUsers'].includes(r.subject?.id)),'PUBLIC_BINDING')
     return rows
   }
-  if(state.cloud)ensure(state.cloud===cloud&&state.name===name&&state.site===hash(site)&&state.api===hash(api),'STATE_OR_KIT_MISMATCH')
+  if(Object.keys(state).length)ensure(state.operation===operation&&state.cloud===cloud&&state.name===name&&state.site===hash(site)&&state.api===hash(api),'STATE_OR_KIT_MISMATCH')
   if(write||mode==='Start'){
     ensure(Number.isSafeInteger(budget)&&budget>0&&budget<=10000,'EXPLICIT_BUDGET_REQUIRED')
     if(state.cloud)ensure(state.budget===budget&&(state.end===undefined||state.end>now()),'APPROVAL_EXPIRED_OR_CHANGED')
@@ -102,7 +104,7 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
   }
   const early=mode==='Postbox'||mode==='Verify'
   if(early||mode==='Prepare'||mode==='Apply'){
-    ensure(/^[-a-z0-9._+]{1,64}@sh-test\.(?:[a-z0-9-]+\.)+[a-z]{2,30}$/.test(mail?.sender),'TEST_SENDER_REQUIRED')
+    ensure(mail?.sender?.split('@')[1]!=='sh-test.svoimhodom.online'&&/^[-a-z0-9._+]{1,64}@sh-test\.(?:[a-z0-9-]+\.)+[a-z]{2,30}$/.test(mail?.sender),'TEST_SENDER_REQUIRED')
     if(state.cloud)ensure(state.senderHash===hash(mail.sender),'SENDER_MISMATCH')
     if(early)ensure(state.end===undefined&&!state.prepared,'WINDOW_ALREADY_STARTED')
   }
@@ -120,7 +122,7 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
   if(mode==='Plan'&&!existing.length){ensure(!state.cloud,'MISSING_FOLDER');return {name,origin}}
   if(!state.cloud){
     ensure(mode==='Postbox','POSTBOX_FIRST')
-    Object.assign(state,{cloud,name,mark:randomUUID(),budget,senderHash:hash(mail.sender),site:hash(site),api:hash(api),ops:{},ids:{}})
+    Object.assign(state,{operation,cloud,name,mark:randomUUID(),budget,senderHash:hash(mail.sender),site:hash(site),api:hash(api),ops:{},ids:{}})
     save()
   }
   async function perform(label,url,body,method='POST'){

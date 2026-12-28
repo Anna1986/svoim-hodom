@@ -50,6 +50,24 @@ jobs:
             grep -q 'agree a budget' "$RUNNER_TEMP/guard.log"
           done
           echo 'PASS PowerShell billing guards on all four write or runtime modes'
+          # Isolated Windows profile and a CLI that can only report a synthetic cloud ID.
+          export LOCALAPPDATA="$RUNNER_TEMP/sh-ledger"
+          kit="$RUNNER_TEMP/sh-offline"
+          printf '%s\n' '#!/bin/sh' '[ "$*" = "config get cloud-id" ] || exit 1' 'echo synthetic1234' > "$kit/yc"
+          chmod +x "$kit/yc"
+          export PATH="$kit:$PATH" SH_YC_PATH="$kit/yc"
+          suffix="$(printf sh43-synthetic1234 | sha256sum | cut -c1-14)"
+          previous="$LOCALAPPDATA/SvoimHodom-Test/sh-test-$suffix"
+          current="$LOCALAPPDATA/SvoimHodom-Test/sh-test-261228-$suffix"
+          mkdir -p "$previous" "$current"
+          printf 'old-ledger-untouched' > "$previous/ledger.json"
+          test "$(node "$kit/run.mjs" Host)" = "sh-test-261228-$suffix.localhost"
+          if pwsh -NoProfile -File "$kit/Deploy.ps1" -Mode Inventory > "$RUNNER_TEMP/no-ledger.log" 2>&1; then exit 1; fi
+          grep -q STATE_MISSING "$RUNNER_TEMP/no-ledger.log"
+          printf '{"operation":"sh43-20261228","name":"sh-test-261228-%s","cloud":"synthetic1234","mark":"synthetic","ids":{"folders":"newfolder"}}' "$suffix" > "$current/ledger.json"
+          pwsh -NoProfile -File "$kit/Deploy.ps1" -Mode Inventory | grep newfolder
+          test "$(cat "$previous/ledger.json")" = old-ledger-untouched
+          echo 'PASS packaged Host and Inventory isolated from previous ledger'
           cd build
           sha256sum sh43-windows.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4

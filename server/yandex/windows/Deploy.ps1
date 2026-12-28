@@ -46,7 +46,7 @@ if ($Mode -ne 'Start') {
   if ($Mode -ne 'Apply' -or !$TrustTemporaryLeaf) { return }
 }
 $hostName=Invoke-TestKit 'Host'
-if ($hostName -cnotmatch '^sh-test-[a-f0-9]{14}\.localhost$') {throw 'BAD_HOST'}
+if ($hostName -cnotmatch '^sh-test-261228-[a-f0-9]{14}\.localhost$') {throw 'BAD_HOST'}
 # Trust only the public portion of a short-lived, non-CA, serverAuth leaf.
 # Never install a CA or put a private key in the Windows certificate store.
 $rsa=[Security.Cryptography.RSA]::Create()

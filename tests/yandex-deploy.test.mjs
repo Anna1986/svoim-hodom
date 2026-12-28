@@ -288,3 +288,34 @@ test('Postbox waits for DKIM across restarts without billing resources or consum
   assert.deepEqual(f.rows.folders[0],existing)
   assert.equal(f.rows.folders.length,2)
 })
+
+test('single fixed final namespace isolates pending deletion, mark, sender and ledger across retries',async()=>{
+  const {hash,operation}=await import('../server/yandex/windows/cloud.mjs')
+  const suffix=hash('sh43-'+cloud).slice(0,14)
+  const oldName='sh-test-'+suffix
+  const pending={name:oldName,id:'previous123',status:'PENDING_DELETION',labels:{sh43:'oldmark'}}
+  const previous={name:oldName,cloud,mark:'oldmark',ids:{folders:pending.id}}
+  const f=fixture()
+  f.rows.folders.push(structuredClone(pending))
+  assert.equal(name,'sh-test-261228-'+suffix)
+  assert.equal(origin,'https://'+name+'.localhost:5443')
+  assert.deepEqual(await f.run('Plan'),{name,origin})
+  await assert.rejects(f.run('Postbox',{state:previous}),/STATE_OR_KIT_MISMATCH/)
+  await assert.rejects(f.run('Postbox',{mail:{sender:'robot@sh-test.svoimhodom.online'}}),/TEST_SENDER_REQUIRED/)
+  assert.equal(f.writes.length,0)
+  const mail={sender:'robot@sh-test.sh43-20261228.svoimhodom.online'}
+  f.opts.disconnect=true
+  await assert.rejects(f.run('Postbox',{mail}),/offline/)
+  const resumed=structuredClone(f.state)
+  const mark=resumed.mark
+  assert.equal(resumed.operation,operation)
+  assert.notEqual(mark,previous.mark)
+  await f.run('Postbox',{state:resumed,mail})
+  assert.equal(resumed.mark,mark)
+  assert.equal(resumed.name,name)
+  assert.notEqual(resumed.ids.folders,pending.id)
+  assert.deepEqual(f.rows.folders[0],pending)
+  assert.equal(f.rows.folders.length,2)
+  assert(![...f.perms.keys()].some(k=>k.includes(pending.id)))
+  assert.deepEqual(previous,{name:oldName,cloud,mark:'oldmark',ids:{folders:pending.id}})
+})

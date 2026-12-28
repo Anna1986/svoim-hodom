@@ -286,3 +286,85 @@ test('verified history to workspace, explicit admin pin, Samara closed day, retr
   await store(tx=>tx.remove('visits/supabase',h.visits[0].day+'/'+visitors[0]))
   await act(admin,'admin-stats',{},409)
 })
+
+import {operator} from '../server/yandex/operator.mjs'
+import {restoreCandidate} from '../server/yandex/candidate-import.mjs'
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+
+test('source console requires approval and refuses incomplete Auth inventory',async()=>{
+  const never=()=>assert.fail('unexpected input or network')
+  assert.equal((await operator([],{send:never,consoleInput:never})).status,'OFFLINE')
+  await assert.rejects(operator(['Export'],{send:never,consoleInput:never}),/INVALID_MODE/)
+  await assert.rejects(operator(['Export','--read-only'],{send:never,
+    consoleInput:()=>({ask:()=>'',close(){}})}),/CANCELLED/)
+  await assert.rejects(sourceReader(key,()=>Response.json({total:1,users:[]})).snapshot(),/SOURCE_AUTH_FAILED/)
+})
+
+test('read-only export, offline verification, delta, interrupted closed restore and no replay drift',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'source-test-'))
+  t.after(()=>rm(directory,{recursive:true,force:true}))
+  const password=randomUUID()
+  function consoleInput(){
+    const answers=['READ',password,password,key]
+    return {ask:()=>answers.shift(),close(){}}
+  }
+  const offline={directory,consoleInput:()=>({ask:()=>password,close(){}}),send:()=>assert.fail('offline')}
+  async function capture(revision){
+    const read=fixture()
+    const send=async(url,init)=>{
+      assert.equal(init.method,url.pathname==='/storage/v1/object/list/files'?'POST':'GET')
+      if(url.pathname.endsWith('/admins'))return Response.json([{user_id:uid}],{headers:{'content-range':'0-0/1'}})
+      if(url.pathname.endsWith('/records')){
+        const records=await (await read(url,init)).json()
+        records.push({id:'removed',user_id:uid,kind:'item',deleted:true,updated_at:revision,data:{}})
+        return Response.json(records,{headers:{'content-range':'0-3/4'}})
+      }
+      return read(url,init)
+    }
+    return operator(['Export','--read-only'],{consoleInput,directory,send})
+  }
+  const a=await capture(1),b=await capture(2)
+  assert.equal(a.counts.tombstones,1)
+  assert.equal(a.counts.history.visits,105)
+  const verify=['Verify',a.file,a.sha256]
+  assert.equal((await operator(verify,offline)).snapshot,a.snapshot)
+  const {delta}=await operator(['Delta',a.file,a.sha256,b.file,b.sha256],offline)
+  assert.deepEqual(delta.records,{added:0,changed:1,removed:0})
+  assert.equal(delta.objects.changed,0)
+  assert(!JSON.stringify(a).includes(uid))
+  const path=join(directory,a.file),blob=await readFile(path)
+  assert(!blob.includes('Synthetic trip')&&!blob.includes(uid))
+  const {rows,storage,db}=setup()
+  const binding=digest('synthetic destination')
+  let interrupt=true
+  const target={store:db,get:k=>storage.get(k),create(k,v){
+    assert(!storage.has(k))
+    storage.set(k,v)
+    if(interrupt)throw Error('INTERRUPTED')
+  },inventory:()=>({binding,purpose:'production-candidate',private:true,exclusive:true,
+    rows:[...rows.keys()],objects:[...storage.keys()]})}
+  const {file,status,sha256,...receipt}=a
+  const approval={action:'RESTORE_CLOSED_CANDIDATE',sha256,receipt,binding,admin:uid}
+  const restore=(extra={})=>restoreCandidate({path,password,approval:{...approval,...extra}},target)
+  await assert.rejects(restore({admin:randomUUID()}),/ADMIN_MISMATCH/)
+  await assert.rejects(restore({binding:digest('other')}),/CLOSED_TARGET/)
+  assert.equal(rows.size+storage.size,0)
+  await assert.rejects(restore(),/INTERRUPTED/)
+  assert.equal(rows.size,0)
+  interrupt=false
+  assert.equal((await restore()).status,'closed')
+  assert.equal((await restore()).status,'unchanged')
+  const p='candidate/'+a.snapshot+'/'
+  assert.equal(rows.get(p+'workspace-role:admin').uid,uid)
+  assert.equal(rows.get(p+'migration-deletions/'+uid+':removed').updated_at,1)
+  assert.equal(rows.get(p+'accounts:'+digest('demo@example.invalid')).pendingActivation,true)
+  rows.set(p+'profiles:'+uid,{name:'new'})
+  await assert.rejects(restore(),/CLOSED_TARGET/)
+  assert.equal(rows.get(p+'profiles:'+uid).name,'new')
+  blob[60]^=1
+  await writeFile(path,blob)
+  await assert.rejects(operator(verify,offline),/ARCHIVE_MISMATCH/)
+  await assert.rejects(operator(['Verify',a.file,digest(blob)],offline))
+})

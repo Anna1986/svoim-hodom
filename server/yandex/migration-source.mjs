@@ -4,7 +4,7 @@ import {digest} from './sync.mjs'
 import {maxBytes} from './files.mjs'
 const origin='https://zemjsdirnhhqnlzyltrv.supabase.co'
 const pageSize=100
-const tables={
+export const sourceKeys=Object.freeze({
   records:'user_id,id',profiles:'user_id',admins:'user_id',visits:'day,visitor',
   support_messages:'id',support_grants:'user_id',support_access_log:'id',
   trip_members:'owner_id,trip_id,user_id',item_members:'owner_id,trip_id,item_id,user_id',
@@ -12,7 +12,7 @@ const tables={
   item_invites:'token',event_invites:'token',item_comments:'id',
   item_comment_votes:'comment_id,user_id',planning_orders:'id',planning_comments:'id',
   planning_notifications:'id'
-}
+})
 const valid=id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
 const check=(condition,code)=>{if(!condition)throw Error(code)}
 // Stable representation independent of returned JSON property order.
@@ -46,6 +46,7 @@ export function sourceReader(secret,send=fetch){
     const url=new URL(path,origin)
     check(url.origin===origin,'SOURCE_URL')
     for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v))
+    check(body===undefined||path==='/storage/v1/object/list/files','SOURCE_URL')
     return await send(url,{method:body===undefined?'GET':'POST',
       headers:{apikey:secret,'Content-Type':'application/json','Cache-Control':'no-store',...extra},redirect:'error',
       signal:AbortSignal.timeout(15000),...(body===undefined?{}:{body:JSON.stringify(body)})})
@@ -80,13 +81,18 @@ export function sourceReader(secret,send=fetch){
     const result=[],seen=new Set()
     for(let page=1;page<=101;page++){
       const response=await request('/auth/v1/admin/users',{page,per_page:pageSize})
-      const part=(await json(response)).users
+      const resultPage=await json(response)
+      const part=resultPage.users
       check(Array.isArray(part)&&part.length<=pageSize,'SOURCE_AUTH_FAILED')
       for(const {id,email,email_confirmed_at,created_at=null,last_sign_in_at=null} of part){
         check(valid(id)&&!seen.has(id)&&typeof email==='string'&&typeof email_confirmed_at==='string','SOURCE_AUTH_FAILED')
         seen.add(id);result.push({id,email,email_confirmed_at,created_at,last_sign_in_at})
       }
-      if(part.length<pageSize)return result.sort((a,b)=>a.id.localeCompare(b.id))
+      if(part.length<pageSize){
+        const total=response.headers.get('x-total-count')??resultPage.total
+        if(total!=null)check(Number(total)===result.length,'SOURCE_AUTH_FAILED')
+        return result.sort((a,b)=>a.id.localeCompare(b.id))
+      }
     }
     throw Error('SOURCE_SIZE_LIMIT')
   }
@@ -118,7 +124,7 @@ export function sourceReader(secret,send=fetch){
   }
   async function readMeta(){
     const identities=await users(), data={}
-    for(const [name,pk] of Object.entries(tables))data[name]=await table(name,pk)
+    for(const [name,pk] of Object.entries(sourceKeys))data[name]=await table(name,pk)
     return {users:identities,tables:data,objects:await catalog()}
   }
   async function download(path){

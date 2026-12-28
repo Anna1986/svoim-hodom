@@ -49,8 +49,7 @@ $hostName=Invoke-TestKit 'Host'
 if ($hostName -cnotmatch '^sh-test-261228-[a-f0-9]{14}\.localhost$') {throw 'BAD_HOST'}
 # Trust only the public portion of a short-lived, non-CA, serverAuth leaf.
 # Never install a CA or put a private key in the Windows certificate store.
-$rsa=[Security.Cryptography.RSA]::Create()
-$rsa.KeySize=2048
+$rsa=[Security.Cryptography.RSACng]::new(2048)
 $certRequest=[Security.Cryptography.X509Certificates.CertificateRequest]::new(
  "CN=$hostName",$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
 $san=[Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()

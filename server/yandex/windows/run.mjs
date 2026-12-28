@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync,existsSync,mkdirSync,renameSync,openSync,clos
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline/promises'
+import {Writable} from 'node:stream'
 import {stdin,stdout} from 'node:process'
 import {operation,Stop,ensure,apiClient,deploy,hash,nameFor,originFor} from './cloud.mjs'
 import {bridge} from './bridge.mjs'
@@ -33,7 +34,11 @@ async function main(){
   if(write){
     try{closeSync(openSync(lock,'wx'))}catch{throw new Stop('DEPLOYMENT_LOCKED')}
   }
-  const io=createInterface({input:stdin,output:stdout})
+  // In Start keep terminal editing and Ctrl+C, but never echo the digits.
+  if(mode==='Start')ensure(stdin.isTTY&&stdout.isTTY,'LOCAL_TERMINAL_REQUIRED')
+  const io=mode==='Start'
+    ?createInterface({input:stdin,terminal:true,historySize:0,output:new Writable({write(_chunk,_enc,done){done()}})})
+    :createInterface({input:stdin,output:stdout})
   try{
     const state=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{}
     const save=()=>{
@@ -94,7 +99,11 @@ async function main(){
       assets.set(path,bytes)
     }
     const server=bridge({...result,assets,expires:state.end,tls:{pfx:Buffer.from(tls,'base64'),passphrase:''},
-      approve:async code=>(await io.question('Enter the six digits shown in YOUR browser to pair: '))===code})
+      approve:async(code,signal)=>{
+        stdout.write('Enter the six digits from YOUR browser only (hidden), or Enter to cancel: ')
+        try{return (await io.question('',{signal}))===code}
+        finally{stdout.write('\n')}
+      }})
     await new Promise((resolve,reject)=>{
       server.once('error',()=>reject(new Stop('LOCAL_HTTPS_FAILED')))
       server.listen(5443,'127.0.0.1',()=>{

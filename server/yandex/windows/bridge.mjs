@@ -10,10 +10,22 @@ const pair=`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Свои
 <h1>Закрытый тест</h1><p>Подключите этот браузер к запущенному на компьютере стенду.</p>
 <form action="/_pair" method="post"><button>Подключить браузер</button></form></html>`
 
-export function bridge({tls,origin,expires,assets,invoke,approve}){
+export function bridge({tls,origin,expires,assets,invoke,approve,timeout=90000}){
   const host=new URL(origin).host
   const sessions=new Set()
-  let busy=false,count=0,minute=0,total=0
+  if(!/^https:\/\/sh-test-[a-z0-9-]+\.localhost:5443$/.test(origin)||!Number.isFinite(expires))throw Error('INVALID_LOCAL_ORIGIN')
+  const secret=()=>randomBytes(32).toString('hex')
+  let active=null,count=0,minute=0,total=0
+  function clear(c){
+    if(!c||active!==c)return
+    active=null
+    clearTimeout(c.timer)
+    c.abort.abort()
+  }
+  function arm(c){
+    clearTimeout(c.timer)
+    c.timer=setTimeout(()=>clear(c),Math.max(0,c.end-Date.now())).unref()
+  }
   const server=createServer({...tls,minVersion:'TLSv1.2'},async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Referrer-Policy','same-origin')
@@ -27,28 +39,77 @@ export function bridge({tls,origin,expires,assets,invoke,approve}){
       if(path==='/mail'||path.startsWith('/mail/'))return send(404)
       if(req.method==='POST'&&req.headers.origin!==origin)return send(403)
       if(path==='/_pair'&&req.method==='POST'){
-        if(busy||sessions.size>=4)return send(429)
-        busy=true
-        try{
-          const code=String(randomInt(100000,1000000))
-          res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'"})
-          res.write('<!doctype html><meta charset="utf-8"><h1>Введите в окне PowerShell число '+code+'</h1>'+' '.repeat(2048))
-          if(!await approve(code)||res.destroyed)return res.end('<p>Вход отменён</p>')
-          // An ephemeral, single-use redemption secret stays in this response.
-          const ticket=randomBytes(32).toString('hex')
-          pending.set(ticket,Date.now()+20000)
-          res.end(`<script>fetch('/_accept',{method:'POST',headers:{'X-Pair':'${ticket}'}}).then(r=>{if(r.ok)location.replace('/')})</script>`)
-        }finally{busy=false}
-        return
+        if(active||sessions.size>=4)return send(429,'Подключение уже запрошено или достигнут лимит браузеров.','text/plain; charset=utf-8')
+        const code=String(randomInt(100000,1000000))
+        const challenge=active={proof:secret(),binding:secret(),abort:new AbortController(),
+          end:Math.min(expires,Date.now()+timeout),next:0,approved:false}
+        arm(challenge)
+        const nonce=secret()
+        res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'nonce-"+nonce+"'; connect-src 'self'")
+        res.setHeader('Set-Cookie','__Host-pair='+challenge.binding+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=120')
+        res.once('close',()=>{if(!res.writableFinished)clear(challenge)})
+        // Never keep the document open while readline waits for human input.
+        res.once('finish',async()=>{
+          if(active!==challenge)return
+          try{
+            const accepted=await approve(code,challenge.abort.signal)
+            if(active!==challenge)return
+            if(accepted!==true||Date.now()>=challenge.end)return clear(challenge)
+            challenge.approved=true
+            challenge.end=Math.min(expires,Date.now()+20000)
+            arm(challenge)
+          }catch{clear(challenge)}
+        })
+        return send(200,`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Своим ходом</title><h1>Введите в окне PowerShell число ${code}</h1>
+<p>Введите его только на этом компьютере. Ввод скрыт. Не отправляйте число в чат.</p>
+<button>Отменить</button><script nonce="${nonce}">
+const call=path=>fetch(path,{method:'POST',headers:{'X-Pair':'${challenge.proof}'},redirect:'error',cache:'no-store'})
+let done=false
+function stop(){
+  done=true
+  document.querySelector('h1').textContent='Вход отменён или время истекло'
+  document.querySelector('p').textContent=''
+  const b=document.querySelector('button')
+  b.textContent='Вернуться'
+  b.onclick=()=>location.replace('/')
+}
+document.querySelector('button').onclick=()=>{if(!done){stop();call('/_cancel').catch(()=>{})}}
+async function poll(){
+  try{
+    const r=await call('/_poll')
+    if(done)return
+    if(r.status===202||r.status===429)return setTimeout(poll,900)
+    if(r.status!==204)return stop()
+    done=true
+    document.querySelector('button').disabled=true
+    if((await call('/_accept')).status===204)return location.replace('/')
+  }catch{}
+  document.querySelector('button').disabled=false
+  stop()
+}
+poll()
+</script></html>`,'text/html; charset=utf-8')
       }
-      if(path==='/_accept'&&req.method==='POST'){
-        const ticket=req.headers['x-pair']
-        const deadline=pending.get(ticket)
-        pending.delete(ticket)
-        if(!deadline||deadline<Date.now())return send(403)
-        const cookie=randomBytes(32).toString('hex')
-        sessions.add(cookie)
-        res.setHeader('Set-Cookie','__Host-sh='+cookie+'; Path=/; Secure; HttpOnly; SameSite=Lax')
+      if(req.method==='POST'&&['/_poll','/_cancel','/_accept'].includes(path)){
+        const c=active
+        const binding=/(?:^|;\s*)__Host-pair=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie??'')?.[1]
+        if(!c||binding!==c.binding||req.headers['x-pair']!==c.proof)return send(403)
+        if(Date.now()>=c.end){clear(c);return send(403)}
+        if(path==='/_poll'){
+          if(Date.now()<c.next)return send(429)
+          c.next=Date.now()+500
+          return send(c.approved?204:202)
+        }
+        if(path==='/_accept'&&(!c.approved||sessions.size>=4))return send(403)
+        clear(c)
+        const cookies=['__Host-pair=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0']
+        if(path==='/_accept'){
+          const cookie=secret()
+          sessions.add(cookie)
+          cookies.push('__Host-sh='+cookie+'; Path=/; Secure; HttpOnly; SameSite=Lax')
+        }
+        res.setHeader('Set-Cookie',cookies)
         return send(204)
       }
       const cookie=/(?:^|;\s*)__Host-sh=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie??'')?.[1]
@@ -77,7 +138,7 @@ export function bridge({tls,origin,expires,assets,invoke,approve}){
       return send(result.statusCode,result.body,'application/json')
     }catch{if(!res.headersSent)send(503);else res.destroy()}
   })
-  const pending=new Map()
+  server.once('close',()=>clear(active))
   server.requestTimeout=30000
   server.headersTimeout=10000
   return server

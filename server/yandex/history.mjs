@@ -8,9 +8,10 @@ export function historyRows({history:h,users},snapshot,approval){
   const ids=new Set(users.map(u=>u.id))
   check(Array.isArray(h.admins)&&h.admins.length<=1,'ADMIN_MISMATCH')
   const admin=h.admins[0]
+  const defer=approval?.defer===true&&approval.uid===undefined&&approval.snapshot===snapshot
   if(admin||approval){
     check(admin&&fields(admin,'user_id')&&ids.has(admin.user_id)&&uuid(admin.user_id)&&
-      approval?.snapshot===snapshot&&approval.uid===admin.user_id,'ADMIN_MISMATCH')
+      approval?.snapshot===snapshot&&(defer||approval.uid===admin.user_id),'ADMIN_MISMATCH')
   }
   const rows=[],seen=new Set(),threads=new Map()
   for(const {id,email,created_at=null,last_sign_in_at=null} of users){
@@ -40,6 +41,6 @@ export function historyRows({history:h,users},snapshot,approval){
     /^[a-f0-9]{64}$/.test(s.token_sha256)&&(s.revoked_at===null||stamp(s.revoked_at))))
   rows.push(['source-totals','supabase',{visits:h.visits.length,messages:h.support_messages.length,
     shares_active:h.shares.filter(s=>s.revoked_at===null).length}])
-  if(admin)rows.push(['workspace-role','admin',{uid:admin.user_id}])
+  if(admin)rows.push([defer?'pending-role':'workspace-role','admin',{uid:admin.user_id}])
   return rows
 }

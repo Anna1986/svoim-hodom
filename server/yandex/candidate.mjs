@@ -85,7 +85,7 @@ export async function prepareCandidate(id,store,objects,approval){
   await store(async tx=>{
     const ready=await tx.get('ready-candidates',id)
     if(ready===undefined){
-      check(equal(await tx.get(target+'workspace-role','admin'),approval?{uid:approval.uid}:undefined),'ADMIN_MISMATCH')
+      check(equal(await tx.get(target+'workspace-role','admin'),approval?.uid?{uid:approval.uid}:undefined),'ADMIN_MISMATCH')
       await tx.put('ready-candidates',id,marker)
     }
     else check(equal(ready,marker))

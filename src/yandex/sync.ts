@@ -10,8 +10,11 @@ import type { SharedMap } from '../access'
 import { replica, type Review } from './queue'
 
 export type { SyncState }
+declare const __YANDEX_LIVE__: boolean
+const live=typeof __YANDEX_LIVE__!=='undefined' && __YANDEX_LIVE__
+if(live && location.origin!=='https://svoimhodom.online') throw Error('Wrong site')
 const local = location.origin==='http://127.0.0.1:5192'
-if (!local && (!location.hostname.startsWith('sh-test-') || location.protocol!=='https:' || /(^|\.)svoimhodom\.online$/.test(location.hostname))) throw Error('Test origin required')
+if (!live && !local && (!location.hostname.startsWith('sh-test-') || location.protocol!=='https:' || /(^|\.)svoimhodom\.online$/.test(location.hostname))) throw Error('Test origin required')
 // Keep the HTTPS-only adapter contract. Only the fixed loopback test server uses HTTP.
 const origin=local?'https://loopback.invalid':location.origin
 const send:typeof fetch=async(url,init)=>{

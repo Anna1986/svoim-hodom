@@ -368,3 +368,31 @@ test('read-only export, offline verification, delta, interrupted closed restore 
   await assert.rejects(operator(verify,offline),/ARCHIVE_MISMATCH/)
   await assert.rejects(operator(['Verify',a.file,digest(blob)],offline))
 })
+
+import {projection,copy,provision} from '../server/yandex/direct.mjs'
+test('direct copy keeps identity, defers privilege, verifies bytes and reuses only identical rows',async()=>{
+  const send=fixture()
+  const plan=await projection(key,(url,init)=>url.pathname.endsWith('/admins')
+    ?Response.json([{user_id:uid}],{headers:{'content-range':'0-0/1'}}):send(url,init))
+  const {db,rows,storage}=setup(),log=()=>{}
+  const target={store:db,read:k=>storage.get(k)??null,create:(k,b)=>storage.set(k,b),
+    count:s=>[...rows.keys()].filter(k=>k.startsWith('candidate/'+s+'/')).length}
+  const result=await copy(plan,target,log)
+  assert.deepEqual(await copy(plan,target,log),result)
+  assert.equal(result.accounts,1)
+  assert.equal(result.records,3)
+  assert.equal(storage.size,1)
+  const prefix='candidate/'+plan.snapshot+'/'
+  assert.equal(rows.get(prefix+'pending-role:admin').uid,uid)
+  assert.equal(rows.has(prefix+'workspace-role:admin'),false)
+  assert.equal(rows.has(prefix+'migration-archive:source'),false)
+  const {production}=await import('../server/yandex/production.mjs')
+  const handle=production(db,{PROD_SNAPSHOT:plan.snapshot,PROD_BUCKET:'sh-prod-00000000000000',
+    PROD_SENDER:'noreply@svoimhodom.online'},()=>assert.fail('unexpected external call'))
+  const event={path:'/v1/trips',httpMethod:'POST',body:'{}'}
+  assert.equal((await handle(event)).statusCode,429)
+  assert.equal((await handle({...event,headers:{origin:'https://svoimhodom.online'}})).statusCode,401)
+  storage.set([...storage.keys()][0],Buffer.from('bad'))
+  await assert.rejects(copy(plan,target,log),/FILE_MISMATCH/)
+  await assert.rejects(provision({cloud:'synthetic1234',name:'sh-test-old'}),/WRONG_CLOUD/)
+})

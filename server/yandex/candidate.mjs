@@ -1,6 +1,7 @@
 // A verified backup cannot serve requests directly: account recovery and sync
 // change rows. Build a separate, inactive working namespace from the snapshot.
 import {isDeepStrictEqual} from 'node:util'
+import {memberships} from './legacy-acl.mjs'
 import {digest} from './sync.mjs'
 import {rehearse} from './rehearsal.mjs'
 
@@ -34,6 +35,7 @@ export async function prepareCandidate(id,store,objects){
     files.set(meta.path,bytes)
   }
   const plan=await rehearse(data.records,new Set(data.users.map(u=>u.id)),files,{users:data.users,profiles:data.profiles})
+  plan.rows.push(...memberships(data.records,new Set(data.users.map(u=>u.id)),data.history.trip_members??[]))
   const expected=plan.rows.map(([composite,value])=>{
     const i=composite.indexOf(':')
     return [composite.slice(0,i),composite.slice(i+1),value]

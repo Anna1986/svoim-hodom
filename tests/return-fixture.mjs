@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto'
 import {createHandler} from '../server/yandex/handler.mjs'
 import {transactional} from '../server/yandex/store.mjs'
 import {workspace} from '../server/yandex/workspace.mjs'
+import {memberships} from '../server/yandex/legacy-acl.mjs'
 import {rehearse} from '../server/yandex/rehearsal.mjs'
 import {journal,projectionHash} from '../server/yandex/return-dry-run.mjs'
 
@@ -10,9 +11,14 @@ import {journal,projectionHash} from '../server/yandex/return-dry-run.mjs'
 export async function scenario(){
   const owner=randomUUID(),T=randomUUID(),E=randomUUID(),F=randomUUID(),trash=randomUUID()
   const initial={id:owner,email:'owner@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z'}
-  const profiles=[{user_id:owner,name:null}]
-  const baseline={users:[owner],profiles,trip_members:[],objects:[],records:[]}
-  const seed=await rehearse([],new Set([owner]),new Map(),{users:[initial],profiles})
+  const old=[initial,...['guest','outsider'].map(n=>({...initial,id:randomUUID(),email:n+'@example.invalid'}))]
+  const users=old.map(u=>u.id),profiles=users.map(user_id=>({user_id,name:null}))
+  const records=[T,trash].map(id=>({user_id:owner,id,trip_id:id,kind:'trip',data:{id,title:'Old'},deleted:false,updated_at:1}))
+  const trip_members=[{trip_id:T,user_id:users[2],role:'editor'},{trip_id:trash,user_id:users[1],role:'viewer'}]
+    .map(m=>({...m,owner_id:owner,joined_at:initial.email_confirmed_at}))
+  const baseline={users,profiles,trip_members,objects:[],records}
+  const seed=await rehearse(records,new Set(users),new Map(),{users:old,profiles})
+  seed.rows.push(...memberships(records,new Set(users),trip_members))
   const rows=new Map(seed.rows),objects=new Map(),tokens=new Map(),identities=[]
   const store=transactional(run=>run({
     get:(s,k)=>rows.get(s+':'+k),
@@ -31,7 +37,7 @@ export async function scenario(){
   }
   async function register(name){
     const email=name+'@example.invalid',password=randomUUID()
-    await call(null,name==='owner'?'recover':'signup',{email})
+    await call(null,name==='planner'?'signup':'recover',{email})
     await call(null,'confirm',{email,token:link,password})
     const {uid,token}=await call(null,'login',{email,password})
     tokens.set(uid,token)
@@ -44,7 +50,8 @@ export async function scenario(){
   rows.set('test-admins:'+admin,{enabled:true})
   const act=(uid,action,b={})=>call(uid,'workspace',{action,...b})
   const write=(tripId,data)=>call(owner,'sync',{tripId,cursor:0,operations:[
-    {key:randomUUID(),base:0,id:data.id,kind:data.id===tripId?'trip':'item',deleted:false,data}]})
+    {key:randomUUID(),base:tripId===data.id?1:0,id:data.id,kind:data.id===tripId?'trip':'item',deleted:false,data}]})
+  await call(owner,'companions',{action:'remove',tripId:T,userId:outsider})
   await write(T,{id:T,title:'Route',budget:145})
   await write(trash,{id:trash,title:'Bin',trashedAt:now})
   await write(T,{id:E,tripId:T,category:'voucher',title:'Event'})

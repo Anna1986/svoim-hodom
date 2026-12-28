@@ -2,12 +2,15 @@
 import {isDeepStrictEqual} from 'node:util'
 import {rehearse} from './rehearsal.mjs'
 import {maxBytes} from './files.mjs'
+import {memberships} from './legacy-acl.mjs'
 import {digest} from './sync.mjs'
 
-export async function stageSnapshot({users,profiles,records,files,archive,historyCounts},store,objects) {
+export async function stageSnapshot({users,profiles,records,files,archive,historyCounts,trip_members=[]},store,objects) {
   const owners=new Set(users.map(u=>u.id))
   if (!owners.size) throw Error('Empty source')
   const plan=await rehearse(records,owners,files,{users,profiles})
+  if(archive&&!isDeepStrictEqual(JSON.parse(archive).history?.trip_members??[],trip_members))throw Error('ACL_MISMATCH')
+  plan.rows.push(...memberships(records,owners,trip_members))
   const rows=plan.rows.map(([composite,value])=>{
     const i=composite.indexOf(':')
     if(i<1 || !isDeepStrictEqual(value,JSON.parse(JSON.stringify(value)))) throw Error('Invalid row')

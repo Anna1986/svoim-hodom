@@ -1,5 +1,6 @@
 // Offline only. No credentials, network, SQL or destination writer.
 // Input is a frozen rehearsal Map (same keys as rehearse), not a live database.
+import {reconcile} from './legacy-acl.mjs'
 import {workspaceProjection} from './return-workspace.mjs'
 import {digest} from './sync.mjs'
 import {rehearse} from './rehearsal.mjs'
@@ -55,7 +56,7 @@ export const projectionHash=checksum
 export async function reversePlan({baseline,sourceHash,destination,rows,objects,journals=[],cutoff,review}){
   check(sourceHash===checksum(baseline),'SOURCE_MISMATCH')
   check(equal(Object.keys(baseline).sort(),['objects','profiles','records','trip_members','users']),'UNSUPPORTED_SOURCE')
-  check(baseline.trip_members.length===0,'UNSUPPORTED_SOURCE_ROLES')
+  check(Array.isArray(baseline.trip_members))
   check(Number.isSafeInteger(cutoff)&&cutoff>0)
   const db=new Map()
   for(const [k,v] of rows){
@@ -140,6 +141,7 @@ export async function reversePlan({baseline,sourceHash,destination,rows,objects,
     if(!db.has('profiles:'+id)&&!baseline.users.includes(id))profiles.push({user_id:id,name:null})
   }
   check(profiles.length===users.size,'PROFILE_MISMATCH')
+  reconcile(baseline,db,roles)
   const restored={...(workspace?{workspace}:{}),users:[...users].sort(),profiles:profiles.sort((a,b)=>ordered(a.user_id,b.user_id)),
     records:[...records.values()].sort(byId),trip_members:roles.sort((a,b)=>ordered(pack(a),pack(b))),
     objects:[...files].sort(([a],[b])=>ordered(a,b)).map(([path,b])=>({path,size:b.length,sha256:digest(b)}))}

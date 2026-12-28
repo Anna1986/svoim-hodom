@@ -17,12 +17,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Detect changes to Windows bundle inputs
+        id: kit
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^2^ HEAD^2 -- server/yandex/windows server/yandex/WINDOWS.md server/yandex/build-windows.py src public vite.yandex.config.ts package-lock.json server/yandex/package*.json server/yandex/{auth,companions,files,handler,mail-budget,postbox,store,sync,test-service,workspace,events,private-entry,seed,import-accounts,rehearsal}.mjs; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm ci --prefix server/yandex --ignore-scripts
+      - run: npm ci --prefix server/yandex/readonly --ignore-scripts
       - run: npm test
       - run: npm run build
       - name: Synthetic return in an isolated PostgreSQL cluster
@@ -38,7 +50,7 @@ jobs:
           CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-recovery.browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/sh-browser/node_modules" node tests/yandex-product.browser.cjs
       - name: Package Windows kit and run the offline entry point
-        if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
+        if: steps.kit.outputs.changed == 'true' && github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
         env:
           SOURCE_DATE_EPOCH: '1798329600'
         run: |
@@ -71,7 +83,7 @@ jobs:
           cd build
           sha256sum sh43-windows.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
+        if: steps.kit.outputs.changed == 'true' && github.event_name == 'pull_request' && github.head_ref == 'codex/yandex-sync-adapter'
         with:
           name: SH43-Windows-${{ github.event.pull_request.head.sha }}
           if-no-files-found: error

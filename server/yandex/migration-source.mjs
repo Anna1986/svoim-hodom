@@ -1,4 +1,5 @@
 // One-way, read-only snapshot of the verified source project. No user-provided URL.
+import {memberships} from './legacy-acl.mjs'
 import {digest} from './sync.mjs'
 import {maxBytes} from './files.mjs'
 const origin='https://zemjsdirnhhqnlzyltrv.supabase.co'
@@ -129,7 +130,8 @@ export function sourceReader(secret,send=fetch){
     const {records,profiles,...extra}=meta.tables
     // Current converter supports only trip/item ownership and attachments.
     // Prevent silently staging unsupported active relationships.
-    check(['trip_members','item_members','event_members','item_comments','item_comment_votes',
+    memberships(records,new Set(meta.users.map(u=>u.id)),extra.trip_members)
+    check(['item_members','event_members','item_comments','item_comment_votes',
       'planning_orders','planning_comments','planning_notifications','support_grants'].every(name=>extra[name].length===0),'UNSUPPORTED_ACTIVE_DATA')
     const expected=records.filter(r=>r.kind==='attachment'&&!r.deleted).map(r=>r.user_id+'/'+r.id).sort()
     check(serialize(expected)===serialize(meta.objects.map(o=>o.path).sort()),'SOURCE_FILE_SET_MISMATCH')
@@ -154,7 +156,7 @@ export function sourceReader(secret,send=fetch){
     const archive=Buffer.from(serialize({format:'source-projection-v1',users:meta.users,
       records,profiles,history:extra,objects:meta.objects.map(o=>({...o,sha256:digest(files.get(o.path))}))}))
     check(archive.length<=maxBytes,'SOURCE_SIZE_LIMIT')
-    return {users:meta.users,profiles,records,files,archive,
+    return {users:meta.users,profiles,records,files,archive,trip_members:extra.trip_members,
       historyCounts:Object.fromEntries(Object.entries(extra).map(([k,v])=>[k,v.length]))}
   }
   return {snapshot}

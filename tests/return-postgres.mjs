@@ -33,9 +33,10 @@ async function run(){
   }finally{ctl('stop','-m','fast')}
 }
 import {scenario} from './return-fixture.mjs'
-import {reversePlan,readCopy,encodeCopy,projectionHash} from '../server/yandex/return-dry-run.mjs'
+import {reversePlan,readCopy,projectionHash} from '../server/yandex/return-dry-run.mjs'
 import {isDeepStrictEqual} from 'node:util'
-import {writeFileSync} from 'node:fs'
+import {randomBytes} from 'node:crypto'
+import {publish,verifyArchive} from '../server/yandex/readonly/export.mjs'
 
 // Relational mapping is fixed here. No identifiers or SQL supplied by the archive.
 function layout({restored:r,files,recovery,manifest},expected){
@@ -52,7 +53,7 @@ function layout({restored:r,files,recovery,manifest},expected){
   table('planning_comments','id order_id admin_id body created_at',w.comments)
   table('planning_notifications','recipient_id order_id kind read_at created_at',w.notifications)
   table('records','user_id id kind data trip_id deleted updated_at',r.records)
-  table('trip_members','owner_id trip_id user_id role',r.trip_members)
+  table('trip_members','owner_id trip_id user_id role joined_at',r.trip_members.map(m=>({...m,joined_at:new Date(m.joined_at??w.cutoff).toISOString()})))
   table('event_members','owner_id item_id user_id',w.events.filter(m=>m.active))
   table('storage.objects','bucket_id name bytes sha256',r.objects.map(o=>({
     bucket_id:'files',name:o.path,bytes:Buffer.from(files.get(o.path),'base64'),sha256:o.sha256
@@ -141,6 +142,10 @@ async function rights(db,s){
     }finally{await db.query('rollback')}
   }
   await as(guest,async()=>{
+    const [membership]=await select('select * from trip_members')
+    assert.equal(membership.trip_id,trash)
+    assert.equal(membership.role,'viewer')
+    assert.equal(membership.joined_at.toISOString(),'2026-01-01T00:00:00.000Z')
     assert.deepEqual((await select('select id from records')).map(r=>r.id).sort(),[E,F].sort())
     const files=await select('select bytes from storage.objects')
     assert.equal(files.length,1)
@@ -181,16 +186,18 @@ async function rights(db,s){
     assert.equal((await select('select * from records where user_id=$1',[owner])).length,0)
   })
   for(const uid of [owner,guest])await assert.rejects(as(admin,()=>select('select * from admin_user_records($1)',[uid])),/no access/)
-  console.log('PASS RLS four identities, event file, revoked guest, private draft, delivered editor, support and closed journals')
+  console.log('PASS legacy viewer, removed editor, RLS four identities, event file, revoked guest, private draft, delivered editor, support and closed journals')
 }
 
 async function exercise(db){
   await db.query(sql('tests/return-target.sql'))
   const s=await scenario()
   const plan=await reversePlan(s.args)
-  const archive=base+'/synthetic.json'
-  writeFileSync(archive,encodeCopy(plan),{flag:'wx',mode:0o600})
-  const bytes=readFileSync(archive),expected=plan.sha256
+  const archive=base+'/synthetic.aead',secret=randomBytes(32),expected=plan.sha256
+  await publish(archive,secret,{plan,manifest:plan.manifest})
+  const checked=await verifyArchive(archive,secret,projectionHash(plan.manifest),expected)
+  const bytes=Buffer.from(checked.copy,'base64')
+  console.log('PASS authenticated archive readback before PostgreSQL transaction')
   const bad=JSON.parse(bytes)
   bad.files[0][1]='AAAAAA=='
   await assert.rejects(restore(db,Buffer.from(JSON.stringify(bad)),expected),/FILE_MISMATCH/)
@@ -210,7 +217,7 @@ async function exercise(db){
     await assert.rejects(restore(reader,bytes,expected),/DRIFT trip_members/)
     assert.equal((await reader.query('select role from trip_members')).rows[0].role,'viewer')
     await reader.query("update trip_members set role='editor',joined_at='2000-01-01'")
-    await assert.rejects(restore(reader,bytes,expected),/TARGET_CHANGED/)
+    await assert.rejects(restore(reader,bytes,expected),/DRIFT trip_members/)
     console.log('PASS divergent target rejected without overwrite')
   }finally{await reader.end()}
 }

@@ -45,6 +45,11 @@ jobs:
           python3 server/yandex/build-windows.py
           unzip -q build/sh43-windows.zip -d "$RUNNER_TEMP/sh-offline"
           pwsh -NoProfile -File "$RUNNER_TEMP/sh-offline/Deploy.ps1"
+          for mode in Postbox Prepare Apply Start; do
+            if pwsh -NoProfile -File "$RUNNER_TEMP/sh-offline/Deploy.ps1" -Mode "$mode" > "$RUNNER_TEMP/guard.log" 2>&1; then exit 1; fi
+            grep -q 'agree a budget' "$RUNNER_TEMP/guard.log"
+          done
+          echo 'PASS PowerShell billing guards on all four write or runtime modes'
           cd build
           sha256sum sh43-windows.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4

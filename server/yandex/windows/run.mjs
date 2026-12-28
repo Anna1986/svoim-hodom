@@ -14,7 +14,7 @@ delete process.env.SH_LOCAL_PFX
 async function main(){
   const mode=process.argv[2],budget=Number(process.argv[3])
   ensure(Number(process.versions.node.split('.')[0])>=22,'NODE_22_REQUIRED')
-  ensure(['Host','Plan','Prepare','Apply','Start','Inventory'].includes(mode),'ACTION')
+  ensure(['Host','Plan','Postbox','Verify','Prepare','Apply','Start','Inventory'].includes(mode),'ACTION')
   const manifest=JSON.parse(read('manifest.json'))
   for(const [file,digest] of Object.entries(manifest.files))ensure(hash(read(file))===digest,'CHECKSUM')
   function yc(...args){
@@ -27,7 +27,7 @@ async function main(){
   if(mode==='Host'){console.log(new URL(originFor(cloud)).hostname);return}
   const dir=join(process.env.LOCALAPPDATA,'SvoimHodom-Test',name)
   const file=join(dir,'ledger.json')
-  const write=mode==='Prepare'||mode==='Apply'
+  const write=mode==='Postbox'||mode==='Prepare'||mode==='Apply'
   if(write)mkdirSync(dir,{recursive:true})
   const lock=file+'.lock'
   if(write){
@@ -44,7 +44,7 @@ async function main(){
     if(mode==='Inventory'){
       ensure(state.name===name&&state.cloud===cloud,'STATE_MISSING')
       console.log('Local inventory only. Verify cloud, ownership labels, IDs and contents before manual removal.')
-      console.log(JSON.stringify({name,mark:state.mark,ids:state.ids,expires:new Date(state.end).toISOString()}))
+      console.log(JSON.stringify({name,mark:state.mark,ids:state.ids,expires:state.end?new Date(state.end).toISOString():null}))
       return
     }
     if(write||mode==='Start')ensure(Number.isSafeInteger(budget)&&budget>0&&budget<=10000&&
@@ -55,6 +55,8 @@ async function main(){
       ensure(await io.question('No automatic spending cap. Type the target folder name to confirm: ')===name,'CANCELLED')
     }
     let mail
+    if(['Postbox','Verify','Prepare'].includes(mode))
+      mail={sender:await io.question('Dedicated sender on sh-test.<domain> (never default): ')}
     if(mode==='Apply'){
       ensure(state.prepared&&state.end>Date.now(),'PREPARE_FIRST_OR_EXPIRED')
       ensure(await io.question('Dedicated Postbox subdomain verified in the NEW folder? Type YES: ')==='YES','DNS_REQUIRED')
@@ -74,8 +76,14 @@ async function main(){
     const result=await deploy({cloud,mode,budget,mail,mint,state,save,request,
       site:read('dist-yandex.zip'),api:read('api.zip'),progress:stage=>console.log('Check:',stage)})
     if(mode==='Plan'){console.log('Read-only preflight OK:',name);return}
+    if(mode==='Postbox'||mode==='Verify'){
+      console.log('Folder:',result.folderId,'Service account:',state.ids.serviceAccounts)
+      console.log(mode==='Postbox'?'Only Postbox prerequisites created. Follow WINDOWS.md, then Verify.':'Domain and DKIM verified. Prepare needs separate approval.')
+      console.log('24-hour window has NOT started.')
+      return
+    }
     console.log('Folder:',result.folderId,'Expiration:',new Date(state.end).toISOString())
-    if(mode==='Prepare'){console.log('Check Postbox prerequisites in WINDOWS.md. Never reuse default or change existing DNS.');return}
+    if(mode==='Prepare'){console.log('24-hour window active. Apply rechecks Postbox.');return}
     console.log('Anonymous access blocked. Schema, object and session checks OK.')
     if(mode!=='Start')return
     const assets=new Map()

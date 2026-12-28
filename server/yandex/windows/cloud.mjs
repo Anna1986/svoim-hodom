@@ -66,9 +66,9 @@ export async function checkDomain(sa,sender,mint,send=fetch){
 export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,save,request,site,api,
   now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
   const name=nameFor(cloud),origin=originFor(cloud)
-  ensure(['Plan','Prepare','Apply','Start'].includes(mode),'ACTION')
+  ensure(['Plan','Postbox','Verify','Prepare','Apply','Start'].includes(mode),'ACTION')
   ensure(api.length>0&&Math.ceil(api.length/3)*4<3400000&&site.length>0&&site.length<=20000000,'PACKAGE_SIZE')
-  const write=['Prepare','Apply'].includes(mode)
+  const write=['Postbox','Prepare','Apply'].includes(mode)
   const folderUrl=urls.folders
   const page=async(url,field)=>{
     const result=[]
@@ -91,7 +91,7 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
   if(state.cloud)ensure(state.cloud===cloud&&state.name===name&&state.site===hash(site)&&state.api===hash(api),'STATE_OR_KIT_MISMATCH')
   if(write||mode==='Start'){
     ensure(Number.isSafeInteger(budget)&&budget>0&&budget<=10000,'EXPLICIT_BUDGET_REQUIRED')
-    if(state.cloud)ensure(state.budget===budget&&state.end>now(),'APPROVAL_EXPIRED_OR_CHANGED')
+    if(state.cloud)ensure(state.budget===budget&&(state.end===undefined||state.end>now()),'APPROVAL_EXPIRED_OR_CHANGED')
     if(mode==='Apply')ensure(state.prepared && mail,'RUN_PREPARE_AND_VERIFY_DNS_FIRST')
   }
   if(mode==='Start')ensure(state.prepared&&state.ids?.version,'APPLY_FIRST')
@@ -99,6 +99,12 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
     emailSettings(mail.sender,mail.recipients)
     for(const k of ['folders','serviceAccounts','databases','functions','buckets','data','objects'])
       ensure(state.ops?.[k]?.done&&(['data','objects'].includes(k)||state.ids[k]),'INCOMPLETE_PREPARE')
+  }
+  const early=mode==='Postbox'||mode==='Verify'
+  if(early||mode==='Prepare'||mode==='Apply'){
+    ensure(/^[-a-z0-9._+]{1,64}@sh-test\.(?:[a-z0-9-]+\.)+[a-z]{2,30}$/.test(mail?.sender),'TEST_SENDER_REQUIRED')
+    if(state.cloud)ensure(state.senderHash===hash(mail.sender),'SENDER_MISMATCH')
+    if(early)ensure(state.end===undefined&&!state.prepared,'WINDOW_ALREADY_STARTED')
   }
   await bindings(rm+'/clouds/'+cloud)
   const existing=(await page(folderUrl+'?cloudId='+cloud,'folders')).filter(r=>r.name===name)
@@ -110,14 +116,18 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
     && (!state.ids[k]||state.ids[k]===(k==='buckets'?obj.name:obj.id)),'FOREIGN_OR_CHANGED_'+k)
   if(existing.length){ensure(existing.length===1,'AMBIGUOUS_FOLDER');checkOwner(existing[0],'folders')}
   if(bucket)checkOwner(bucket,'buckets')
+  if(['Prepare','Verify'].includes(mode))ensure(state.postbox&&state.ids?.folders&&state.ids.serviceAccounts&&state.ops?.folders?.done&&state.ops.serviceAccounts?.done,'POSTBOX_FIRST')
   if(mode==='Plan'&&!existing.length){ensure(!state.cloud,'MISSING_FOLDER');return {name,origin}}
   if(!state.cloud){
-    ensure(mode==='Prepare','NO_LOCAL_STATE')
-    Object.assign(state,{cloud,name,mark:randomUUID(),budget,end:now()+86400000,site:hash(site),api:hash(api),ops:{},ids:{}})
+    ensure(mode==='Postbox','POSTBOX_FIRST')
+    Object.assign(state,{cloud,name,mark:randomUUID(),budget,senderHash:hash(mail.sender),site:hash(site),api:hash(api),ops:{},ids:{}})
     save()
   }
   async function perform(label,url,body,method='POST'){
-    ensure(write&&now()<state.end,'READ_ONLY_OR_EXPIRED')
+    const setup=state.end===undefined&&(
+      (mode==='Postbox'&&['folders','serviceAccounts','audit'].includes(label))||
+      (mode==='Prepare'&&label==='data'))
+    ensure(write&&(setup||now()<state.end),'READ_ONLY_OR_EXPIRED')
     let op=state.ops[label]
     const fingerprint=hash(JSON.stringify([url,body,method]))
     if(!op){
@@ -184,6 +194,44 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
   const buckets=await page(storage+'?folderId='+folderId,'buckets')
   ensure(buckets.length<=1&&buckets.every(r=>r.name===name&&bucket),'UNEXPECTED_BUCKET')
   const sa=await resource('serviceAccounts',listed.serviceAccounts,{folderId})
+  const roles=async(label,url,rows,expected,method)=>{
+    const current=rows.filter(r=>r.subject?.id===sa.id&&!(label==='data'&&r.roleId==='postbox.auditor')).map(r=>r.roleId)
+    ensure(current.every(role=>expected.includes(role)),'UNEXPECTED_ROLE')
+    if(expected.every(role=>current.includes(role))&&(!state.ops[label]||state.ops[label].done))return
+    ensure(!state.ops[label]?.done,'REMOVED_ROLE')
+    await perform(label,url+':updateAccessBindings',{accessBindingDeltas:expected.map(roleId=>({
+      action:'ADD',accessBinding:{roleId,subject:{type:'serviceAccount',id:id(sa.id)}}}))},method)
+  }
+  const exact=(rows,roles)=>rows.length===roles.length&&roles.every(role=>rows.some(r=>
+    r.subject?.type==='serviceAccount'&&r.subject.id===sa.id&&r.roleId===role))
+  const audit=['postbox.auditor'],full=[...audit,'postbox.sender','ydb.editor']
+  if(state.end===undefined){
+    ensure(!state.prepared&&!bucket&&!buckets.length&&!listed.databases.length&&!listed.functions.length&&
+      !['databases','functions','buckets','objects','version'].some(k=>state.ops[k]||state.ids[k]),'UNEXPECTED_PREWINDOW_RESOURCES')
+  }
+  if(early||mode==='Prepare'||mode==='Apply'){
+    ensure(sa&&sa.folderId===folderId&&sa.id===state.ids.serviceAccounts,'POSTBOX_FOLDER')
+    ensure(!(await bindings(urls.serviceAccounts+'/'+id(sa.id))).length,'UNEXPECTED_SA_ACCESS')
+    if(mode==='Postbox'){
+      ensure(!state.ops.data&&(!folderRoles.length||state.ops.audit&&exact(folderRoles,audit)),'POSTBOX_FOLDER_ACCESS')
+      await roles('audit',target,folderRoles,audit,'POST')
+      ensure(exact(await bindings(target),audit),'POSTBOX_FOLDER_ACCESS')
+      state.postbox=true;save()
+      return {name,origin,folderId}
+    }
+    ensure(state.postbox&&state.ops.audit?.done,'POSTBOX_FIRST')
+    ensure(exact(folderRoles,audit)&&!state.ops.data?.done||
+      exact(folderRoles,full)&&state.ops.data,'POSTBOX_FOLDER_ACCESS')
+    progress('postbox-preflight')
+    await checkDomain(sa.id,mail.sender,mint,postboxFetch)
+    if(mode==='Verify')return {name,origin,folderId}
+    if(mode==='Prepare'){
+      await roles('data',target,folderRoles,['ydb.editor','postbox.sender'],'POST')
+      ensure(exact(await bindings(target),full),'POSTBOX_FOLDER_ACCESS')
+      if(state.end===undefined){state.end=now()+86400000;save()}
+    }
+    ensure(now()<state.end,'EXPIRED')
+  }
   const db=await resource('databases',listed.databases,{folderId,locationId:'ru-central1',
     serverlessDatabase:{enableThrottlingRcuLimit:true,throttlingRcuLimit:'50',provisionedRcuLimit:'0',storageSizeLimit:'1073741824'}})
   const b=await resource('buckets',bucket?[bucket]:[],{folderId,defaultStorageClass:'STANDARD',maxSize:'1073741824',
@@ -214,28 +262,10 @@ export async function deploy({cloud,mode,budget,mail,mint,postboxFetch,state,sav
   if(mode==='Plan')return {name,origin,folderId}
   ensure(sa&&db&&b&&fn,'INCOMPLETE')
   if(mode==='Apply'){
-    progress('postbox-preflight')
-    ensure(sa.folderId===folderId&&sa.id===state.ids.serviceAccounts,'POSTBOX_FOLDER')
-    const exact=(rows,roles)=>rows.length===roles.length&&roles.every(role=>rows.some(r=>
-      r.subject?.type==='serviceAccount'&&r.subject.id===sa.id&&r.roleId===role))
-    ensure(exact(folderRoles,['ydb.editor','postbox.sender'])||
-      exact(folderRoles,['ydb.editor','postbox.sender','postbox.auditor']),'POSTBOX_FOLDER_ACCESS')
     ensure(exact(bucketRoles,['storage.uploader']),'POSTBOX_BUCKET_ACCESS')
     ensure(!(await bindings(urls.functions+'/'+id(fn.id))).length,'POSTBOX_FUNCTION_ACCESS')
-    await bindings(urls.serviceAccounts+'/'+id(sa.id))
-    await checkDomain(sa.id,mail.sender,mint,postboxFetch)
     ensure(now()<state.end,'EXPIRED')
   }
-  const roles=async(label,url,rows,expected,method)=>{
-    const current=rows.filter(r=>r.subject?.id===sa.id&&!(label==='data'&&r.roleId==='postbox.auditor')).map(r=>r.roleId)
-    ensure(current.every(role=>expected.includes(role)),'UNEXPECTED_ROLE')
-    if(expected.every(role=>current.includes(role))&&(!state.ops[label]||state.ops[label].done))return
-    ensure(!state.ops[label]?.done,'REMOVED_ROLE')
-    await perform(label,url+':updateAccessBindings',{accessBindingDeltas:expected.map(roleId=>({
-      action:'ADD',accessBinding:{roleId,subject:{type:'serviceAccount',id:id(sa.id)}}}))},method)
-  }
-  // Schema DDL and writes are restricted to the new single-database folder.
-  await roles('data',target,folderRoles,['ydb.editor','postbox.sender'],'POST')
   progress('bucket-role')
   await roles('objects',bucketIamUrl,bucketRoles,['storage.uploader'],'PATCH')
   const object='https://storage.yandexcloud.net/'+name+'/release/'+state.site+'.zip'

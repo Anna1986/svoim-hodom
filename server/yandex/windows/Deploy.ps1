@@ -1,7 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-  [ValidateSet('DryRun','Plan','Prepare','Apply','Start','Inventory')]
+  [ValidateSet('DryRun','Plan','Postbox','Verify','Prepare','Apply','Start','Inventory')]
   [string]$Mode='DryRun',
   [int]$ApprovedRub=0,
   [switch]$BillingChecked,
@@ -29,7 +29,7 @@ if ($Mode -eq 'DryRun') {
   Write-Host 'Requires Node.js 22+ and signed-in YC CLI for the next step.'
   return
 }
-if ($Mode -in @('Prepare','Apply','Start') -and (!$BillingChecked -or $ApprovedRub -le 0)) {
+if ($Mode -in @('Postbox','Prepare','Apply','Start') -and (!$BillingChecked -or $ApprovedRub -le 0)) {
   throw 'STOP: agree a budget and verify billing first. No automatic spending cap.'
 }
 if (($Mode -eq 'Start' -or ($Mode -eq 'Apply' -and $TrustTemporaryLeaf)) -and $env:OS -ne 'Windows_NT') {throw 'Start requires Windows.'}

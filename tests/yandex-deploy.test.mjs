@@ -41,7 +41,8 @@ function fixture(){
     let response={}
     if(path.endsWith(':updateAccessBindings')){
       assert.equal(method,path.includes('/buckets/')?'PATCH':'POST')
-      perms.set(path.split(':')[0],body.accessBindingDeltas.map(x=>x.accessBinding))
+      const link=path.split(':')[0]
+      perms.set(link,[...(perms.get(link)??[]),...body.accessBindingDeltas.map(x=>x.accessBinding)])
     }else{
       assert.equal(method,'POST')
       const id=tail.toLowerCase()+'123456'
@@ -87,13 +88,14 @@ test('Plan never writes, unknown resources or public inheritance stop before cre
 test('lost polling response resumes persisted operation, repeat stages create no duplicates',async()=>{
   const f=fixture()
   f.opts.disconnect=true
-  await assert.rejects(f.run('Prepare'),/offline/)
+  await assert.rejects(f.run('Postbox'),/offline/)
   const saved=structuredClone(f.state)
   assert.ok(saved.ops.folders.id)
+  await f.run('Postbox',{state:saved})
   await f.run('Prepare',{state:saved})
   await f.run('Prepare',{state:saved})
   await f.run('Plan',{state:saved})
-  assert.deepEqual([...f.perms.values()].flat().map(r=>r.roleId),['ydb.editor','postbox.sender','storage.uploader'])
+  assert.deepEqual([...f.perms.values()].flat().map(r=>r.roleId),['postbox.auditor','ydb.editor','postbox.sender','storage.uploader'])
   assert.equal(f.rows.versions.length,0)
   await f.run('Apply',{state:saved})
   const before=f.writes.length
@@ -114,9 +116,10 @@ test('lost polling response resumes persisted operation, repeat stages create no
 test('operation errors, changed settings, public bucket, existing data and unexpected version fail closed',async()=>{
   const bad=fixture()
   bad.opts.error={message:'synthetic'}
-  await assert.rejects(bad.run('Prepare'),/OPERATION_FAILED_folders/)
+  await assert.rejects(bad.run('Postbox'),/OPERATION_FAILED_folders/)
   assert.equal(bad.writes.length,1)
   const f=fixture()
+  await f.run('Postbox')
   await f.run('Prepare')
   await assert.rejects(f.run('Apply',{site:Buffer.from('changed')}),/MISMATCH/)
   await assert.rejects(f.run('Apply',{budget:6}),/CHANGED/)
@@ -165,10 +168,11 @@ test('no token on anonymous probes, no redirect, no overwrite, provider detail s
   assert.throws(()=>emailSettings('sender@example.invalid',mail.recipients))
 })
 
-test('missing bucket IAM resource ID fails closed',async()=>{const f=fixture();await f.run('Prepare');delete f.rows.buckets[0].resourceId;const before=f.writes.length;await assert.rejects(f.run('Prepare'),/INVALID_RESOURCE_ID/);assert.equal(f.writes.length,before)})
+test('missing bucket IAM resource ID fails closed',async()=>{const f=fixture();await f.run('Postbox');await f.run('Prepare');delete f.rows.buckets[0].resourceId;const before=f.writes.length;await assert.rejects(f.run('Prepare'),/INVALID_RESOURCE_ID/);assert.equal(f.writes.length,before)})
 
 test('Apply cannot create a version without scoped sender proof, private ACL and verified DKIM',async()=>{
   const f=fixture()
+  await f.run('Postbox')
   await f.run('Prepare')
   const before=f.writes.length
   for(const domain of [{VerificationStatus:'PENDING'},{VerifiedForSendingStatus:false},{DkimAttributes:{}},
@@ -235,4 +239,52 @@ test('private seed survives first recovery, login, original attachment and secon
   assert.notEqual(second.uid,owner)
   await call('download',body,second.token,403)
   await call('sync',{tripId:trip,cursor:0,operations:[]},second.token,403)
+})
+
+test('Postbox waits for DKIM across restarts without billing resources or consuming the window',async()=>{
+  const f=fixture()
+  const existing={id:'default',name:'default',status:'ACTIVE'}
+  f.rows.folders.push({...existing})
+  for(const mode of ['Postbox','Prepare','Apply'])await assert.rejects(f.run(mode,{budget:0}),/BUDGET/)
+  await assert.rejects(f.run('Prepare'),/POSTBOX_FIRST/)
+  assert.equal(f.writes.length,0)
+  await f.run('Postbox')
+  const state=JSON.parse(JSON.stringify(f.state))
+  const before=f.writes.length
+  assert.equal(before,3)
+  assert.deepEqual([...f.perms.values()].flat().map(v=>v.roleId),['postbox.auditor'])
+  assert(![...f.perms.keys()].some(k=>k.includes('default')))
+  f.opts.now+=4*86400000
+  await f.run('Postbox',{state})
+  f.opts.domain={DkimAttributes:{SigningEnabled:true,Status:'PENDING'}}
+  for(const mode of ['Verify','Prepare'])await assert.rejects(f.run(mode,{state}),/POSTBOX_CHECK_FAILED/)
+  await assert.rejects(f.run('Prepare',{state,mint:()=>{throw Error('denied')}}),/POSTBOX_CHECK_FAILED/)
+  await assert.rejects(f.run('Prepare',{state,mail:{sender:'other@sh-test.example.invalid'}}),/SENDER_MISMATCH/)
+  await assert.rejects(f.run('Prepare',{state:{}}),/FOREIGN/)
+  for(const key of ['folders','serviceAccounts']){
+    const changed=structuredClone(state)
+    changed.ids[key]='default'
+    await assert.rejects(f.run('Prepare',{state:changed}),/FOREIGN/)
+  }
+  f.opts.domain={}
+  await f.run('Verify',{state})
+  f.opts.domain={VerifiedForSendingStatus:false}
+  await assert.rejects(f.run('Prepare',{state}),/POSTBOX_CHECK_FAILED/)
+  assert.equal(f.writes.length,before)
+  assert(!('end' in state))
+  for(const k of ['buckets','databases','functions','versions'])assert.equal(f.rows[k].length,0)
+  f.opts.domain={}
+  f.opts.disconnect=true
+  await assert.rejects(f.run('Prepare',{state}),/offline/)
+  assert(!('end' in state))
+  await f.run('Prepare',{state})
+  const end=f.opts.now+86400000
+  assert.equal(state.end,end)
+  f.opts.now+=60000
+  await f.run('Prepare',{state})
+  assert.equal(state.end,end)
+  await assert.rejects(f.run('Postbox',{state}),/WINDOW_ALREADY_STARTED/)
+  for(const k of ['buckets','databases','functions','serviceAccounts'])assert.equal(f.rows[k].length,1)
+  assert.deepEqual(f.rows.folders[0],existing)
+  assert.equal(f.rows.folders.length,2)
 })

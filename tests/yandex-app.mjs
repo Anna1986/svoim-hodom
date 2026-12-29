@@ -82,3 +82,15 @@ export async function enablePlanner(email){
     await tx.put('workspace-role','admin',{uid})
   })
 }
+
+// Existing request from before the pause. Local fixture only, no HTTP route.
+export async function seedPlanningOrder(email){
+  if(!email.endsWith('@example.invalid'))throw Error('Test accounts only')
+  const id=crypto.randomUUID(), stamp=new Date().toISOString()
+  await store(async tx=>{
+    const {uid}=await tx.get('accounts',digest(email))
+    const details={destination:'Тестовое направление',origin:'Старт',startDate:'',endDate:'',duration:7,adults:1,children:[],budget:'',currency:'RUB',preferences:[],wishes:''}
+    await tx.put('orders',id,{id,customer_id:uid,details,status:'new',planner_id:null,trip_id:null,delivered_at:null,created_at:stamp,updated_at:stamp,version:1})
+  })
+  return id
+}

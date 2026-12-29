@@ -14,7 +14,7 @@ let stage='kit'
 const log=value=>{stage=value;console.log('SH43',value)}
 const root=dirname(process.argv[1])
 const read=path=>readFileSync(join(root,path))
-const placeholder='https://sh43placeholder.apigw.yandexcloud.net'
+const placeholder='https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net'
 function site(files,origin,write){
   const out=join(root,'dist-yandex-live')
   for(const key of Object.keys(files)){
@@ -61,13 +61,21 @@ async function main(){
   try{
     const cloud=yc('config','get','cloud-id')
     const ledger=verifyPins(readFileSync(direct),cloud,expected)
-    const state=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{}
+    ensure(existsSync(file),'CONNECT_STATE_REQUIRED')
+    const state=JSON.parse(readFileSync(file,'utf8'))
+    ensure(state.ops?.version?.done===true&&state.ops.version.resource==='d4emains0gccgm58frc6'&&
+      state.ops.gateway?.done===true&&state.ops.gateway.resource==='d5d7pj2ge2m2c8ok1avn','EXPECTED_DEPLOYMENT')
     function save(){
       writeFileSync(file+'.tmp',JSON.stringify(state),{mode:0o600})
       renameSync(file+'.tmp',file)
     }
     const token=yc('iam','create-token')
-    const request=apiClient(()=>token)
+    const client=apiClient(()=>token)
+    const request=(url,opts)=>{
+      ensure(!opts?.method||(mode==='EnableApi'&&opts.method==='POST'&&
+        url==='https://serverless-functions.api.cloud.yandex.net/functions/v1/functions/d4esv64p9c9jf8hahsac:updateAccessBindings'),'RESUME_ONLY')
+      return client(url,opts)
+    }
     const mint=id=>yc('iam','create-token','--impersonate-service-account-id',id)
     const lookup=async endpoint=>{
       log('VERIFY_COPY')

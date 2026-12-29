@@ -15,11 +15,11 @@ def zipped(files):
             z.writestr(zipfile.ZipInfo(k,(2026,1,1,0,0,0)),v,compress_type=zipfile.ZIP_DEFLATED)
     return buf.getvalue()
 site = out/'site'
-env = dict(os.environ,SH43_GATEWAY='https://sh43placeholder.apigw.yandexcloud.net',
+env = dict(os.environ,SH43_GATEWAY='https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net',
            SOURCE_DATE_EPOCH=subprocess.check_output(['git','show','-s','--format=%ct','HEAD'],cwd=root,text=True).strip())
 subprocess.run(['node','node_modules/vite/bin/vite.js','build','--config','vite.live.config.ts','--outDir',str(site),'--emptyOutDir'],cwd=root,env=env,check=True)
 data = {'site/'+p.relative_to(site).as_posix():p.read_bytes() for p in site.rglob('*') if p.is_file()}
-assert data['site/index.html'].count(b'https://sh43placeholder.apigw.yandexcloud.net')==2
+assert data['site/index.html'].count(b'https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net')==2
 assert all(b'.supabase.co' not in v for v in data.values())
 data['api.zip']=zipped({'index.js':bundle('production.mjs')})
 assert len(data['api.zip'])<3500000

@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 
 export async function verify(api,send=fetch){
-  assert.match(api??'',/^https:\/\/[a-z0-9]{20}\.apigw\.yandexcloud\.net$/)
+  assert.equal(api,'https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net','Gateway mismatch')
   const origin='https://svoimhodom.online'
   for(const method of ['OPTIONS','POST']){
     const pre=method==='OPTIONS'

@@ -12,6 +12,12 @@ const buckets='https://storage.api.cloud.yandex.net/storage/v1/buckets'
 export const name='sh-prod-b27fe249c72b01'
 const id=v=>{ensure(typeof v==='string'&&/^[a-z0-9-]{6,64}$/.test(v),'INVALID_ID');return v}
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
+// A completed CLI repair is the only exception to URL-bound request digests.
+export function repairedVersion(op,body){
+  return op.done===true&&op.id==='d4egis1smo4udaan7ee0'&&op.resource==='d4emains0gccgm58frc6'&&
+    body.functionId==='d4esv64p9c9jf8hahsac'&&
+    op.digest===hash(JSON.stringify([functions+'/versions',body,'POST']))
+}
 export function spec(function_id,service_account_id){
   const paths={}
   for(const route of 'workspace profile companions trips sync signup recover confirm login logout files detach upload download'.split(' ')){
@@ -80,6 +86,7 @@ export async function prepare({cloud,folderId,ledger,snapshot,endpoint,state,sav
       ensure(enable===(label==='invoke'),'UNEXPECTED_WRITE')
       op=state.ops[label]={digest,key:randomUUID(),time:Date.now()};save()
     }
+    if(label==='version'&&method==='POST'&&repairedVersion(op,body))return op.resource
     ensure(op.digest===digest,'CHANGED_OPERATION')
     if(op.done)return op.resource
     if(!op.id){
@@ -137,18 +144,18 @@ export async function prepare({cloud,folderId,ledger,snapshot,endpoint,state,sav
   const target=functions+'/'+fn
   const acl=await access(target)
   ensure(acl.every(r=>state.ops.invoke&&r.subject.id===invoker&&r.roleId==='functions.functionInvoker'),'FUNCTION_ACL')
-  const versions=functions+'/versions'
+  const versions='https://serverless-functions.api.cloud.yandex.net/functions/v1/versions'
   const version=id(await operation('version',versions,{functionId:fn,description:state.mark,runtime:'nodejs22',
     entrypoint:'index.handler',resources:{memory:'536870912'},executionTimeout:'30s',concurrency:'1',
     serviceAccountId:runtime,logOptions:{disabled:true},content:api.toString('base64'),
     environment:{PROD_SENDER:sender,PROD_BUCKET:name,PROD_YDB:endpoint,PROD_SNAPSHOT:snapshot}}))
   const v=await request(versions+'/'+version)
-  ensure(v.functionId===fn&&v.description===state.mark&&v.serviceAccountId===runtime&&v.status==='ACTIVE'&&
+  ensure(v.id===version&&v.functionId===fn&&v.description===state.mark&&v.serviceAccountId===runtime&&v.status==='ACTIVE'&&
     v.logOptions?.disabled===true&&v.tags?.includes('$latest'),'WRONG_VERSION')
   const definition=spec(fn,invoker)
   const gw=await resource('gateway',gateways,folderId,name,{openapiSpec:JSON.stringify(definition),logOptions:{disabled:true}})
   const info=await request(gateways+'/'+gw)
-  ensure(info.status==='ACTIVE'&&info.logOptions?.disabled===true&&/^[a-z0-9-]+\.apigw\.yandexcloud\.net$/.test(info.domain),'GATEWAY_DOMAIN')
+  ensure(info.status==='ACTIVE'&&info.logOptions?.disabled===true&&info.domain==='d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net','GATEWAY_DOMAIN')
   const config=await request(gateways+'/'+gw+':spec?format=JSON')
   ensure(isDeepStrictEqual(JSON.parse(config.openapiSpec),definition),'GATEWAY_SPEC')
   const origin='https://'+info.domain

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {prepare,ready,connect,checkRole,verifyPins} from '../server/yandex/connect.mjs'
+import {repairedVersion,prepare,ready,connect,checkRole,verifyPins} from '../server/yandex/connect.mjs'
 import {gateway} from '../server/yandex/production.mjs'
 import {postbox} from '../server/yandex/postbox.mjs'
 
@@ -46,6 +46,8 @@ test('only one verified Direct snapshot, prepare without invoke, repeat, explici
   const state={},acl={},resources={},ops={}
   let writes=0
   async function request(url,opt={}){
+    assert.ok(!url.includes('/functions/v1/functions/versions'))
+    if(opt.body?.runtime)assert.ok(url.endsWith('/functions/v1/versions'))
     if(url.includes('/operations/'))return ops[url.split('/').at(-1)]
     if(url.endsWith(':listAccessBindings'))return {accessBindings:acl[url.split(':list')[0]]??[]}
     if(url.includes('folders?cloudId='))return {folders:[{id:'default123',name:'default',cloudId:'synthetic',status:'ACTIVE'}]}
@@ -55,7 +57,7 @@ test('only one verified Direct snapshot, prepare without invoke, repeat, explici
     const id='resource'+(++writes),op='operation'+writes
     if(url.endsWith(':updateAccessBindings')){
       acl[url.split(':update')[0]]=opt.body.accessBindingDeltas.map(x=>x.accessBinding)
-    }else resources[url+'/'+id]={...opt.body,id,status:'ACTIVE',tags:['$latest'],domain:'example.apigw.yandexcloud.net'}
+    }else resources[url+'/'+id]={...opt.body,id,status:'ACTIVE',tags:['$latest'],domain:'d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net'}
     ops[op]={id:op,done:true,response:{id}}
     return {id:op}
   }
@@ -63,7 +65,7 @@ test('only one verified Direct snapshot, prepare without invoke, repeat, explici
     api:Buffer.from('api'),snapshot,save:()=>{},log:()=>{},enable:false,mint:()=>'x'.repeat(30),
     send:async()=>Response.json({IdentityType:'DOMAIN',VerificationStatus:'SUCCESS',VerifiedForSendingStatus:true,
       DkimAttributes:{SigningEnabled:true,Status:'SUCCESS'}})}
-  assert.equal(await prepare(config),'https://example.apigw.yandexcloud.net')
+  assert.equal(await prepare(config),'https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net')
   const n=writes
   await prepare(config)
   assert.equal(writes,n)
@@ -77,9 +79,21 @@ test('only one verified Direct snapshot, prepare without invoke, repeat, explici
 import {verify} from '../server/yandex/pages.mjs'
 test('Pages cannot publish a placeholder or gateway without an auth boundary',async()=>{
   await assert.rejects(verify('https://sh43placeholder.apigw.yandexcloud.net',assert.fail),/match/)
-  const url='https://'+ 'd'.repeat(20)+'.apigw.yandexcloud.net'
+  const url='https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net'
+  await assert.rejects(verify(url+'/bad',assert.fail),/mismatch/)
   const send=async(_,init)=>{const r=await gateway({...init,httpMethod:init.method},()=>({statusCode:401}))
     return new Response(null,{status:r.statusCode,headers:r.headers})}
   await verify(url,send)
   await assert.rejects(verify(url,()=>new Response(null,{status:200})))
+})
+
+import {hash} from '../server/yandex/windows/cloud.mjs'
+test('legacy digest only resumes the confirmed completed version',()=>{
+  const body={functionId:'d4esv64p9c9jf8hahsac',content:'synthetic'}
+  const op={done:true,id:'d4egis1smo4udaan7ee0',resource:'d4emains0gccgm58frc6',
+    digest:hash(JSON.stringify(['https://serverless-functions.api.cloud.yandex.net/functions/v1/functions/versions',body,'POST']))}
+  assert.ok(repairedVersion(op,body))
+  for(const patch of [{done:false},{id:'other'},{resource:'other'},{digest:'other'}])
+    assert.equal(repairedVersion({...op,...patch},body),false)
+  assert.equal(repairedVersion(op,{...body,content:'changed'}),false)
 })

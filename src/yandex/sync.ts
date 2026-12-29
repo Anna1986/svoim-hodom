@@ -17,7 +17,7 @@ const local = location.origin==='http://127.0.0.1:5192'
 if (!live && !local && (!location.hostname.startsWith('sh-test-') || location.protocol!=='https:' || /(^|\.)svoimhodom\.online$/.test(location.hostname))) throw Error('Test origin required')
 // Keep the HTTPS-only adapter contract. Only the fixed loopback test server uses HTTP.
 const gateway=live?document.querySelector<HTMLMetaElement>('meta[name="sh-api"]')?.content:''
-if(live&&!/^https:\/\/[a-z0-9-]+\.apigw\.yandexcloud\.net$/.test(gateway??''))throw Error('Invalid API')
+if(live&&gateway!=='https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net')throw Error('Invalid API')
 const origin=live?gateway!:local?'https://loopback.invalid':location.origin
 const send:typeof fetch=async(url,init)=>{
   const target=new URL(String(url))

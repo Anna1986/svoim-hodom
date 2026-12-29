@@ -4,8 +4,8 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs/promises')
 const base=process.env.SEO_URL||'http://127.0.0.1:4181'
 const out=process.env.SEO_SCREENSHOTS||'/workspace/work/home-seo-screenshots'
-const heading='Планируйте путешествия своим ходом'
-const subtitle='Ваш личный помощник в путешествиях. Маршруты, билеты, бронирования и планы на каждый день — в одном приложении.'
+const heading='Билеты, отели и маршрут. Всё путешествие в одном месте.'
+const subtitle='Планируй легко, путешествуй свободно.'
 const norm=s=>s.replace(/\s+/g,' ').trim()
 let passed=0
 ;(async()=>{
@@ -31,10 +31,10 @@ let passed=0
   for(const width of [320,375,390,430,1440]){
    const before=await context(width,false)
    const response=await before.page.goto(base+'/');assert.equal(response.status(),200)
-   assert.equal(await before.page.locator('h1').count(),1);assert.equal(await before.page.locator('h1').innerText(),heading)
+   assert.equal(await before.page.locator('h1').count(),1);assert.equal(norm(await before.page.locator('h1').innerText()),heading)
    assert.equal(await before.page.locator('.welcome-sub').innerText(),subtitle)
    const text=norm(await before.page.locator('.welcome').innerText())
-   for(const word of ['организованного тура','бронирования','Календарь','попутчиками','бюджете','список вещей'])assert.ok(text.includes(word),word)
+   for(const word of ['План по дням','бронирования','карта и календарь','попутчиков','контроль расходов','Список вещей','Доступ офлайн','Шанхай','Санкт-Петербург','Стамбул','Казань'])assert.ok(text.includes(word),word)
    assert.doesNotMatch(text,/Заказать план|Помощь в планировании/)
    const links=await before.page.locator('.welcome a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')))
    const box=await before.page.locator('h1').boundingBox()
@@ -60,7 +60,7 @@ let passed=0
   console.log('PASS '+(++passed)+': private SPA route noindex, returning home restores indexing')
   const saved=await context(390,true,'denied');await saved.page.goto(base+'/');await saved.page.locator('[data-prerender]').waitFor({state:'detached'});assert.equal(await saved.page.locator('.analytics-consent').count(),0);assert.equal(saved.packets.length,0);await saved.ctx.close()
   console.log('PASS '+(++passed)+': saved refusal preserved without analytics')
-  const blocked=await context(390);await blocked.ctx.route('**/assets/*.js',r=>r.abort());await blocked.page.goto(base+'/');assert.equal(await blocked.page.locator('h1').innerText(),heading);assert.equal(await blocked.page.locator('[data-prerender]').count(),1);await blocked.ctx.close()
+  const blocked=await context(390);await blocked.ctx.route('**/assets/*.js',r=>r.abort());await blocked.page.goto(base+'/');assert.equal(norm(await blocked.page.locator('h1').innerText()),heading);assert.equal(await blocked.page.locator('[data-prerender]').count(),1);await blocked.ctx.close()
   console.log('PASS '+(++passed)+': public content remains visible when app JS cannot load')
   console.log('RESULT: '+passed+' SEO browser checks passed ('+engine+')')
  }finally{await browser.close()}

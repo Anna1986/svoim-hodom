@@ -1,11 +1,13 @@
 import { planningRequestsOpen } from '../planningAvailability'
-import { TravelExample } from './TravelExample'
-import { IconSuitcase, IconCompass, IconUser } from './navigationIcons'
+import { useState } from 'react'
+import { TravelExample, ExampleDialog, type ExampleView } from './TravelExample'
+import { routes, shanghai } from '../homeExamples'
+import { days } from '../format'
 /** Public, deterministic content. Imported by Vite at build time: no DB, auth or browser imports. */
 export const HOME_TITLE = 'Своим ходом — приложение для планирования путешествий и поездок'
 export const HOME_DESCRIPTION = 'Планируйте путешествия онлайн. Создавайте маршруты по дням, храните билеты и бронирования, приглашайте попутчиков и контролируйте расходы. Всё путешествие в одном месте.'
-export const HOME_HEADING = 'Планируйте путешествия своим ходом'
-export const HOME_SUBTITLE = 'Ваш личный помощник в путешествиях. Маршруты, билеты, бронирования и планы на каждый день — в одном приложении.'
+export const HOME_HEADING = ['Билеты, отели и маршрут.', 'Всё путешествие в одном месте.'] as const
+export const HOME_SUBTITLE = 'Планируй легко, путешествуй свободно.'
 export function PlanningHelpContent({children,footer}: {children?: React.ReactNode;footer?: React.ReactNode}) {
   if(!planningRequestsOpen)return children||footer ? <section className="section">
     <div className="form-actions">{children}</div>
@@ -21,32 +23,57 @@ export function PlanningHelpContent({children,footer}: {children?: React.ReactNo
     {footer}
   </section>
 }
+
+const benefits = [
+  ['calendar', 'План по дням', 'Маршрут, карта и календарь событий'],
+  ['ticket', 'Всё в одной поездке', 'Билеты, бронирования и контроль расходов'],
+  ['download', 'Доступ офлайн', 'Сохранённый маршрут до конца сеанса'],
+  ['users', 'Путешествия вместе', 'Приглашай попутчиков и планируй с ними'],
+]
+
+function CreateTrip({primary = false}: {primary?: boolean}) {
+  return <a className={'btn btn-primary' + (primary ? ' welcome-cta' : '')} href="#/trips/new">Создать путешествие</a>
+}
+
 export function Welcome() {
+  const [example, setExample] = useState<ExampleView | null>(null)
   return <div className="welcome">
-    <section className="route-hero" aria-labelledby="home-heading">
-      <div className="route-hero-copy">
-        <h1 className="welcome-title" id="home-heading">{HOME_HEADING}</h1>
-        <p className="route-hero-title"><span>Все путешествия.</span><span>Все планы под рукой</span></p>
+    <section className="home-hero" aria-labelledby="home-heading">
+      <div className="home-copy">
+        <h1 id="home-heading">{HOME_HEADING[0]} <span>{HOME_HEADING[1]}</span></h1>
         <p className="welcome-sub">{HOME_SUBTITLE}</p>
-        <a href="#/trips/new" className="btn btn-primary welcome-cta">Спланировать путешествие</a>
+        <div className="home-actions">
+          <CreateTrip primary />
+          <button className="btn btn-soft" aria-haspopup="dialog"
+            onClick={() => setExample({trip: shanghai, section: 'plan'})}>Заглянуть в Шанхай</button>
+        </div>
       </div>
-      <TravelExample />
+      <TravelExample open={setExample} />
     </section>
-    <div className="route-intro">
-      <p className="welcome-note"><strong>Это 5 минут и без регистрации</strong></p>
-      <p>Планируйте самостоятельные поездки или собирайте документы и расписание путешествия в составе организованного тура.</p>
-    </div>
-    <ul className="welcome-benefits">
-      <li><span aria-hidden="true"><IconSuitcase size={24}/></span><div><h2>Билеты и бронирования</h2>Храните файлы в одном месте. Загружайте PDF и фото для распознавания данных.</div></li>
-      <li><span aria-hidden="true"><IconCompass size={24}/></span><div><h2>Маршрут путешествия по дням</h2>Календарь, карта, события и достопримечательности помогут спланировать каждый день.</div></li>
-      <li><span aria-hidden="true"><IconUser size={24}/></span><div><h2>Вместе с попутчиками</h2>Приглашайте близких и планируйте путешествие вместе или поделитесь маршрутом.</div></li>
+    <ul className="home-benefits" id="benefits" aria-label="Возможности" tabIndex={-1}>
+      {benefits.map(([icon, title, text]) => <li key={icon}>
+        <span className="home-icon" data-symbol={icon} aria-hidden="true"/>
+        <div><h2>{title}</h2><p>{text}</p></div>
+      </li>)}
     </ul>
-    <div className="route-home-footer">
-      <p>Контролируйте расходы в бюджете поездки и составьте список вещей, чтобы ничего не забыть.</p>
-      <p className="welcome-trust">Бесплатно · без рекламы · работает без интернета</p>
-    </div>
-    <PlanningHelpContent />
-    <a href="#/settings" className="link welcome-login">У меня уже есть аккаунт — войти</a>
-    <p className="route-photo-credit">Фото Лиссабона: <a href="https://commons.wikimedia.org/wiki/File:View_from_Miradouro_de_Santa_Luzia,_Lisbon,_20250603_2015_9043.jpg" target="_blank" rel="noopener noreferrer">Jakub Hałun</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Кадрирование при отображении.</p>
+    <section className="home-examples" id="examples" aria-labelledby="examples-title" tabIndex={-1}>
+      <h2 id="examples-title">Вдохновись новыми маршрутами</h2>
+      <div className="home-cards">
+        {routes.map(trip => <article key={trip.artwork}>
+          <div className="home-art" data-city={trip.artwork} role="img" aria-label={trip.alt}/>
+          <div className="home-card-body">
+            <div className="home-card-title"><h3>{trip.city}</h3><span>{days(trip.days.length)}</span></div>
+            <p>{trip.description}</p>
+            <button className="btn btn-soft" aria-haspopup="dialog" aria-label={'Посмотреть маршрут — ' + trip.city}
+              onClick={() => setExample({trip, section: 'plan'})}>Посмотреть маршрут</button>
+          </div>
+        </article>)}
+      </div>
+    </section>
+    <section className="home-finale">
+      <h2>Путешествуй своим ходом.</h2>
+      <CreateTrip />
+    </section>
+    {example && <ExampleDialog initial={example} dismiss={() => setExample(null)} />}
   </div>
 }

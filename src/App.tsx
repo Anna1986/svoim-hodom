@@ -1,4 +1,5 @@
 import { planningRequestsOpen } from './planningAvailability'
+import { PublicHome } from './components/PublicHome'
 import { AppNavigation } from './components/AppNavigation'
 import { AnalyticsConsent, useAnalyticsRoute } from './components/Analytics'
 import PlanningForm from './pages/PlanningForm'
@@ -54,6 +55,13 @@ export default function App() {
     const token = pendingInvite()
     if (sync.user && token && !pathname.startsWith('/join/')) navigate(`/join/${token}`, { replace: true })
   }, [sync.user?.id])
+
+  if (!sync.user && !localTripCount && (pathname === '/' || pathname === '/trips') && new URLSearchParams(search).get('view') !== 'calendar') {
+    return <PublicHome>
+      {pathname === '/' && <Navigate to="/trips" replace />}
+      <AnalyticsConsent />
+    </PublicHome>
+  }
 
   // Поездка по ссылке «поделиться» — отдельная страница без меню приложения
   if (pathname.startsWith('/s/')) {

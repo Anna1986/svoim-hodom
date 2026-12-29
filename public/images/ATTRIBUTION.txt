@@ -19,3 +19,8 @@ including sky, roofs, churches and river. Exported as a web JPEG.
 The illustration is an artistic interpretation, not a photograph.
 Adaptation distributed under CC BY 4.0:
 https://creativecommons.org/licenses/by/4.0/
+
+Публичная главная «Своим ходом»
+Шанхай, Казань и еловые ветви — карандашные иллюстрации для проекта,
+созданные с помощью image_gen на основе макета и фирменных обложек.
+Санкт-Петербург и Стамбул — иллюстрации из коллекции обложек приложения.

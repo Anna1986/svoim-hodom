@@ -27,10 +27,10 @@ function useAdmin() {
   return checked?.uid === s.user.id ? checked.ok : null
 }
 
-function Num({ n, label, sub }: { n: number; label: string; sub?: string }) {
+function Num({ n, label, sub }: { n: number | null; label: string; sub?: string }) {
   return (
     <div className="stat">
-      <span className="stat-n">{n.toLocaleString('ru-RU')}</span>
+      <span className="stat-n">{n?.toLocaleString('ru-RU') ?? '—'}</span>
       <span className="stat-label">{label}</span>
       {sub && <span className="stat-sub">{sub}</span>}
     </div>
@@ -69,6 +69,20 @@ export default function Admin() {
       {err && <p className="error">{err}</p>}
       {stats && (
         <>
+          {typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__ ?
+            <>
+              <h2 className="admin-h">Посетители по {stats.closed_day} (Самара)</h2>
+              {Object.entries(stats.by_source ?? {}).map(([source, row]) => <div key={source}>
+                <p className="muted">{source === 'supabase' ? 'Supabase' : 'Яндекс'}{!row && ' · нет измерений'}</p>
+                {row && <div className="stats">
+                  <Num n={row.visitors_today} label="за день" />
+                  <Num n={row.visitors_7d} label="за 7 дней" />
+                  <Num n={row.visitors_30d} label="за 30 дней" />
+                  <Num n={row.visitors_total} label="всего" />
+                </div>}
+              </div>)}
+              <p className="muted small">Прочерк означает, что данных за период нет.</p>
+            </> : <>
           <h2 className="admin-h">Посетители</h2>
           <div className="stats">
             <Num n={stats.visitors_today} label="сегодня" />
@@ -83,13 +97,13 @@ export default function Admin() {
               ))}
             </div>
           )}
-          <p className="muted small">Посетитель — один браузер за день; телефон и компьютер одного человека считаются отдельно.</p>
+          <p className="muted small">Посетитель — один браузер за день; телефон и компьютер одного человека считаются отдельно.</p></>}
 
           <h2 className="admin-h">Пользователи</h2>
           <div className="stats">
             <Num n={stats.users_total} label="зарегистрировано" />
             <Num n={stats.users_7d} label="новых за 7 дней" />
-            <Num n={stats.users_active_7d} label="активных за 7 дней" sub="что-то меняли" />
+            {!(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__) && <Num n={stats.users_active_7d} label="активных за 7 дней" sub="что-то меняли" />}
           </div>
 
           <h2 className="admin-h">Зарегистрированные пользователи</h2>
@@ -100,7 +114,7 @@ export default function Admin() {
             {users.map(u => <div className="row" key={u.id}>
               <span className="row-body">
                 <span className="row-title">{u.email || 'Без email'}</span>
-                <span className="row-sub">Регистрация: {fmt(u.created_at)}</span>
+                <span className="row-sub">Регистрация: {u.created_at ? fmt(u.created_at) : 'нет данных'}</span>
                 <span className="row-sub">Последний вход: {u.last_sign_in_at ? fmt(u.last_sign_in_at) : 'ещё не входил'}</span>
                 <span className="row-sub">Поездок: {u.trips_count}</span>
               </span>
@@ -109,10 +123,11 @@ export default function Admin() {
 
           <h2 className="admin-h">Поездки</h2>
           <div className="stats">
-            <Num n={stats.trips_total} label="поездок" sub={`+${stats.trips_7d} за неделю`} />
+            <Num n={stats.trips_total} label="поездок" sub={stats.trips_7d == null ? undefined : `+${stats.trips_7d} за неделю`} />
             <Num n={stats.items_total} label="броней и билетов" />
             <Num n={stats.files_total} label="файлов" />
             <Num n={stats.shares_active} label="ссылок «Поделиться»" />
+            {stats.shares_at_snapshot != null && <Num n={stats.shares_at_snapshot} label="ссылок на момент снимка · отключены" />}
           </div>
         </>
       )}

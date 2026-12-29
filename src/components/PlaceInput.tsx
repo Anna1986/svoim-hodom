@@ -11,6 +11,7 @@ export function PlaceInput({ value, ll, near, onChange }: {
   near: string // город поездки — искать ближе к нему
   onChange: (text: string, ll: LatLng | undefined) => void
 }) {
+  const localOnly=typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__
   const provider = useMapProvider()
   const [hits, setHits] = useState<PlaceHit[]>([])
   const [open, setOpen] = useState(false)
@@ -25,7 +26,7 @@ export function PlaceInput({ value, ll, near, onChange }: {
   }, [near])
 
   useEffect(() => {
-    if (!typed.current) return
+    if (localOnly || !typed.current) return
     const q = value.trim()
     if (q.length < 3 || ll) { setHits([]); setOpen(false); return }
     const ctrl = new AbortController()
@@ -61,7 +62,7 @@ export function PlaceInput({ value, ll, near, onChange }: {
         value={value}
         autoComplete="off"
         onChange={(e) => { typed.current = true; onChange(e.target.value, undefined) }}
-        placeholder="Название или адрес — найдём на карте"
+        placeholder={localOnly?'Название или адрес':'Название или адрес — найдём на карте'}
       />
       {open && hits.length > 0 && (
         <ul className="place-hits">
@@ -82,7 +83,7 @@ export function PlaceInput({ value, ll, near, onChange }: {
         <span className="place-found">
           ✓ Место найдено на карте · <a href={pointUrl(provider, ll)} target="_blank" rel="noopener" className="link">посмотреть в {PROVIDER_LABEL[provider]}</a>
         </span>
-      ) : canSearch && open && state !== 'searching' ? (
+      ) : localOnly ? <span className="place-help">Адрес можно сохранить. Внешний поиск отключён.</span> : canSearch && open && state !== 'searching' ? (
         <span className="place-help">
           {state === 'none' ? 'На карте не нашлось — уточните название или адрес. Можно сохранить и так. '
             : state === 'offline' ? 'Поиск по карте не работает без интернета. Можно сохранить и так. '

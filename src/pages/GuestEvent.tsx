@@ -54,9 +54,14 @@ export default function GuestEvent() {
     </dl>
     {item.notes && <p className="description"><Linkify text={item.notes} /></p>}
     <section className="section"><h2>Файлы</h2>{!files.length ? <p className="muted">Файлов нет.</p> : <ul className="att-list">{files.map((f) => <li key={f.id} className="att">
+      {typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__ ?
+        <button className="link-btn att-name" disabled={busy} onClick={async()=>{
+          setBusy(true);setErr('')
+          try{await f.download?.()}catch(e){setErr((e as Error).message)}finally{setBusy(false)}
+        }}>Скачать {f.name} · {formatSize(f.size)}</button> : <>
       <a href={f.url} target="_blank" rel="noopener" className="att-preview">{f.mime.startsWith('image/') ? <img src={f.url} alt={f.name} /> : <span className="att-icon">📄</span>}</a>
       <div className="att-info"><a href={f.url} target="_blank" rel="noopener" className="att-name">{f.name}</a><span className="att-size">{formatSize(f.size)}</span></div>
-      <a href={f.url} target="_blank" rel="noopener" className="icon-btn" aria-label={`Открыть ${f.name}`}>↗</a>
+      <a href={f.url} target="_blank" rel="noopener" className="icon-btn" aria-label={`Открыть ${f.name}`}>↗</a></>}
     </li>)}</ul>}<button className="link-btn" onClick={() => setAttempt((n) => n + 1)}>Обновить событие и файлы</button></section>
     <button className="btn btn-danger" onClick={leave} disabled={busy}>{leaving ? 'Точно выйти из события?' : 'Выйти из события'}</button>
     {err && <p className="error" role="alert">{err}</p>}

@@ -1,9 +1,13 @@
 name: Публикация на GitHub Pages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        required: true
+        options: [cancel, yandex, rollback-supabase]
+        description: 'Явный выбор владельца, только main'
 
 permissions:
   contents: read
@@ -16,6 +20,9 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && (inputs.target == 'yandex' || inputs.target == 'rollback-supabase')
+    env:
+      SH43_GATEWAY: ${{ vars.SH43_GATEWAY }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +31,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - if: inputs.target == 'yandex'
+        run: |
+          node server/yandex/pages.mjs
+          node node_modules/vite/bin/vite.js build --config vite.live.config.ts
+          node server/yandex/pages.mjs html
+      - if: inputs.target == 'rollback-supabase'
+        run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: ${{ inputs.target == 'yandex' && 'dist-yandex-live' || 'dist' }}
 
   deploy:
     needs: build

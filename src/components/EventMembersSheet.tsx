@@ -88,7 +88,7 @@ export function EventMembersSheet({ itemId, title, onClose }: { itemId: string; 
             {scope === 'trip' && <label className="field"><span>Права в поездке</span><select value={role} onChange={(e) => { setRole(e.target.value as Role); setLink(''); setMsg('') }}><option value="viewer">Только просмотр</option><option value="editor">Может менять</option></select></label>}
           </fieldset>
           <button className="btn btn-primary share-create" onClick={invite} disabled={busy}>{busy ? 'Подождите…' : 'Отправить приглашение'}</button>
-          <p className="muted small">Участник откроет ссылку, войдёт или зарегистрируется и нажмёт «Присоединиться». Ссылка действует для всех, кому вы её отправите, пока вы её не отзовёте.</p>
+          <p className="muted small">Участник откроет ссылку, войдёт или зарегистрируется и нажмёт «Присоединиться». {typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__ ? 'Ссылка действует семь дней или до отзыва.' : 'Ссылка действует для всех, кому вы её отправите, пока вы её не отзовёте.'}</p>
           {link && <div className="invite-link"><span className="break">{link}</span><button className="link-btn" onClick={async () => { try { await navigator.clipboard.writeText(link); setMsg('Ссылка скопирована.') } catch { setErr('Не получилось скопировать ссылку.') } }}>Копировать</button></div>}
           {invites && <button className="link-btn danger" onClick={revoke} disabled={busy}>{confirming === 'invites' ? 'Точно отозвать ссылки?' : 'Отозвать ссылки события'}</button>}
           {msg && <p className="notice" role="status">{msg}</p>}

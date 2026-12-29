@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:yandex": "tsc -b && vite build --config vite.yandex.config.ts",
+    "test:yandex": "node tests/yandex-app.mjs",
+    "dev:yandex": "node tests/yandex-sandbox.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs"
@@ -28,6 +31,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "fake-indexeddb": "^6.2.4",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }

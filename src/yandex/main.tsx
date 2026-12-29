@@ -16,7 +16,8 @@ import App from '../App'
 import {requestPersistentStorage} from '../db'
 
 import {PublicHome} from '../components/PublicHome'
-declare const __YANDEX_LIVE__: boolean
+import {AppNavigation} from '../components/AppNavigation'
+import {PageHeader} from '../components/ui'
 const live=typeof __YANDEX_LIVE__!=='undefined'&&__YANDEX_LIVE__
 function Gate(){
   const s=useSyncState()
@@ -25,6 +26,13 @@ function Gate(){
   if(live)document.querySelector('meta[name=robots]')?.setAttribute('content',home&&!s.user?'index, follow':'noindex, nofollow')
   if(live&&home&&!s.user&&!s.error)return <PublicHome analytics={false}/>
   if(!s.ready) return <p className="route-loading" role="status">Загружаем путешествия…</p>
+  if(live&&!s.user)return <div className="app route-shell">
+    <AppNavigation pathname={route.pathname} search={route.search}/>
+    <main className="main route-main" id="main-content" tabIndex={-1}>
+      <PageHeader title="Вход и настройки"/>
+      {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <><Password/><Offline/></>}
+    </main>
+  </div>
   if(!s.user) return <main className="main">
     {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <><Password/><Offline/></>}
   </main>

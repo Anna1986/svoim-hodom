@@ -26,7 +26,7 @@ export async function importBackup(file:File){
   const {payload,sha256}=JSON.parse(await file.text())
   if(typeof payload!=='string'||await sum(payload)!==sha256)throw Error('Контрольная сумма не совпадает')
   const data:Backup=JSON.parse(payload)
-  if(data.source!==db.name||data.version!==1)throw Error('Нужна копия этого тестового аккаунта')
+  if(data.source!==db.name||data.version!==1)throw Error(typeof __YANDEX_LIVE__ !== 'undefined' && __YANDEX_LIVE__ ? 'Нужна копия этого аккаунта' : 'Нужна копия этого тестового аккаунта')
   const trips=new Set(data.trips.map(t=>t.id)),items=new Set(data.items.map(i=>i.id))
   const files=data.files.map(({content,...meta})=>{
     const blob=new Blob([Uint8Array.from(atob(content),c=>c.charCodeAt(0))],{type:meta.mime})

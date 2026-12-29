@@ -47,7 +47,9 @@ export default function Settings() {
     e.target.value = ''
     if (!file) return
     if (!window.confirm(typeof __YANDEX_TEST__ !== 'undefined' && __YANDEX_TEST__
-      ? 'Добавить отсутствующие записи из тестовой копии? Существующие записи сохранятся.'
+      ? (typeof __YANDEX_LIVE__ !== 'undefined' && __YANDEX_LIVE__
+        ? 'Добавить отсутствующие записи из копии? Существующие записи сохранятся.'
+        : 'Добавить отсутствующие записи из тестовой копии? Существующие записи сохранятся.')
       : 'Загрузить данные из копии? Записи с теми же данными будут заменены, остальные сохранятся.')) return
     setBusy(true); setMsg('')
     try {

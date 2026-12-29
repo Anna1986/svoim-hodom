@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { forgetView } from './offline-view'
 import { account, message, signIn, useSyncState } from './sync'
 
+const live=typeof __YANDEX_LIVE__!=='undefined'&&__YANDEX_LIVE__
 const pages=location.pathname==='/' && location.hash.startsWith('#/account/confirm?')
 let token = pages?new URLSearchParams(location.hash.split('?')[1]).get('token'):
   location.pathname==='/account/confirm'?new URLSearchParams(location.hash.slice(1)).get('token'):null
@@ -9,7 +10,7 @@ if (pages || location.pathname==='/account/confirm') history.replaceState(null,'
 
 export default function Password() {
   const {user,error}=useSyncState()
-  const [mode,setMode]=useState(token?'confirm':user?'recover':'login')
+  const [mode,setMode]=useState(token?'confirm':user||(live&&new URLSearchParams(location.hash.split('?')[1]).get('forgot'))?'recover':'login')
   const [email,setEmail]=useState(user?.email??'')
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
@@ -22,6 +23,10 @@ export default function Password() {
     try {
       if(mode==='login') setProblem(await signIn(email.trim(),password))
       else if(mode==='confirm' && token){
+        if(live&&password!==new FormData(form).get('repeat')){
+          setProblem('Пароли не совпадают')
+          return
+        }
         await account.confirm(email.trim(),token,password)
         forgetView()
         token=null
@@ -37,19 +42,45 @@ export default function Password() {
       setProblem((e as {status?:number}).status===401?'Ссылка недействительна или уже использована.':message(e))
     } finally {setBusy(false)}
   }
+  function switchMode(next:string){
+    if(mode==='confirm')token=null
+    setMode(next)
+    setProblem('')
+    setNotice('')
+  }
   return <section className="section" id="account">
+    {live ? <>
+      <h2>{mode==='confirm'?'Новый пароль':mode==='recover'?'Восстановление пароля':'Вход в личный кабинет'}</h2>
+      {(mode==='login'||mode==='signup')&&<>
+        <p className="muted">Войдите, чтобы на телефоне и компьютере были одни и те же поездки, события и файлы. После обновления страницы нужно войти снова.</p>
+        <div className="tabs tabs-small">
+          <button className={mode==='login'?'tab tab-active':'tab'} disabled={busy} onClick={()=>switchMode('login')}>Вход</button>
+          <button className={mode==='signup'?'tab tab-active':'tab'} disabled={busy} onClick={()=>switchMode('signup')}>Регистрация</button>
+        </div>
+        <p className="muted small">{mode==='login'?'Уже были с нами? При первом входе после переноса нажмите «Забыли пароль?» и задайте новый пароль.':'Пришлём ссылку для подтверждения почты и создания пароля. Имя можно указать после входа.'}</p>
+      </>}
+    </> : <>
     <h1>{mode==='confirm'?'Новый пароль':mode==='recover'?'Восстановление пароля':mode==='signup'?'Регистрация':'Вход в личный кабинет'}</h1>
     <p className="muted">Тестовый стенд Яндекс Облака. Используйте только вымышленные данные и отдельный пароль. После перезагрузки потребуется вход.</p>
+    </>}
     {error && !user && <p role="alert" className="error">{error}</p>}
     <form key={mode} className="form" onSubmit={submit}>
       <label className="field"><span>Почта</span><input type="email" required autoComplete="email" readOnly={!!user} value={email} onChange={e=>setEmail(e.target.value)}/></label>
       {(mode==='login'||mode==='confirm')&&<label className="field"><span>Пароль{mode==='confirm'?' (от 12 символов)':''}</span>
         <input name="password" required type="password" minLength={mode==='confirm'?12:1} maxLength={256} autoComplete={mode==='confirm'?'new-password':'current-password'}/></label>}
+      {live&&mode==='confirm'&&<label className="field">
+        <span>Повторите пароль</span>
+        <input type="password" name="repeat" required minLength={12} maxLength={256} autoComplete="new-password"/>
+      </label>}
+      {live&&mode==='recover'&&<p className="muted small">Пришлём на почту ссылку — по ней вы зададите новый пароль. Поездки и файлы сохранятся.</p>}
       {problem&&<p className="error" role="alert">{problem}</p>}
       {notice&&<p className="notice" role="status">{notice}</p>}
       <div className="form-actions">
-        <button className="btn btn-primary" disabled={busy}>{busy?'Подождите…':mode==='login'?'Войти':mode==='confirm'?'Сохранить пароль':'Прислать ссылку'}</button>
-        {!user && ['login','signup','recover'].filter(v=>v!==mode).map(v=><button key={v} type="button" className="btn" disabled={busy} onClick={()=>{setMode(v);setNotice('');setProblem('')}}>
+        <button className="btn btn-primary" disabled={busy}>{busy?'Подождите…':mode==='login'?'Войти':mode==='confirm'?'Сохранить пароль':live&&mode==='signup'?'Создать аккаунт':'Прислать ссылку'}</button>
+        {live&&!user&&mode!=='signup'&&<button type="button" className="link-btn" disabled={busy} onClick={()=>switchMode(mode==='login'?'recover':'login')}>
+          {mode==='login'?'Забыли пароль?':'← Ко входу'}
+        </button>}
+        {!live&&!user && ['login','signup','recover'].filter(v=>v!==mode).map(v=><button key={v} type="button" className="btn" disabled={busy} onClick={()=>{setMode(v);setNotice('');setProblem('')}}>
           {v==='login'?'Ко входу':v==='signup'?'Регистрация':'Забыли пароль?'}</button>)}
       </div>
     </form>

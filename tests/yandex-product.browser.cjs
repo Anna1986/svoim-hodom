@@ -6,7 +6,7 @@ const password=crypto.randomUUID()
 const button=(p,name)=>p.getByRole('button',{name,exact:true}).first()
 const go=(p,path)=>p.evaluate(path=>{location.hash=path},path)
 let step='launch'
-async function run(enablePlanner){
+async function run(enablePlanner,seedPlanningOrder){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH})
   const unexpected=[]
   const profile=async width=>{
@@ -52,7 +52,8 @@ async function run(enablePlanner){
     step='two isolated profiles'
     const a=await profile(390),b=await profile(1280)
     const planner=crypto.randomUUID()+'@example.invalid'
-    await register(a,crypto.randomUUID()+'@example.invalid')
+    const customer=crypto.randomUUID()+'@example.invalid'
+    await register(a,customer)
     await register(b,planner)
     await enablePlanner(planner)
     step='create private trip and event'
@@ -118,13 +119,13 @@ async function run(enablePlanner){
     await b.getByText(/Не получилось загрузить данные|Пользователь закрыл доступ/).waitFor()
     assert.equal(await b.getByText('Маршрут SH43',{exact:true}).count(),0)
     console.log('PASS support consent, audit and withdrawal')
-    step='submit planning order'
+    step='new requests hidden, existing orders retained'
+    const order=await seedPlanningOrder(customer)
     await go(a,'/planning/new')
-    await a.getByLabel('Желаемое направление').fill('Тестовое направление')
-    await a.getByLabel('Город отправления').fill('Старт')
-    await button(a,'Отправить заявку').click()
-    await a.getByText(/Заявка отправлена/).waitFor()
-    const order=new URL(a.url()).hash.split('?')[0].split('/').pop()
+    await a.waitForURL('**/#/trips')
+    await a.getByRole('link',{name:'Мои заявки',exact:true}).click()
+    await a.locator('.planning-order-card').first().waitFor()
+    assert.equal(await a.locator('a[href*="/planning/new"],.planning-form').count(),0)
     step='planner composition'
     await go(b,'/admin/orders/'+order)
     await button(b,'Создать путешествие').click()
@@ -155,11 +156,11 @@ async function run(enablePlanner){
     }
     await go(b,draft+'/budget')
     await b.locator('[data-budget=planned]').filter({hasText:/3.000/}).waitFor()
-    console.log('PASS submit, private draft, same UUID on delivery and customer edit')
+    console.log('PASS existing order, private draft, same UUID on delivery and customer edit')
   }finally{await browser.close()}
 }
-import('./yandex-app.mjs').then(async({server,enablePlanner})=>{
-  try{await run(enablePlanner)}catch(e){
+import('./yandex-app.mjs').then(async({server,enablePlanner,seedPlanningOrder})=>{
+  try{await run(enablePlanner,seedPlanningOrder)}catch(e){
     console.error(step,e.name,e.stack?.match(/browser.cjs:\d+/)?.[0])
     process.exitCode=1
   }finally{server.closeAllConnections();server.close()}

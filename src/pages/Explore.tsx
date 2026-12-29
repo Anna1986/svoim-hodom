@@ -1,3 +1,4 @@
+import { planningRequestsOpen } from '../planningAvailability'
 import { reachGoalOnce } from '../analytics'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -100,8 +101,8 @@ export default function Explore() {
 
   return (
     <div className="planner-page explore-page">
-      <PageHeader title="Куда поехать"><Link to="/planning/new" className="btn btn-primary">Заказать план путешествия</Link></PageHeader>
-      <p className="planner-intro">Найдите направление для следующей поездки. Запланируйте её самостоятельно или закажите индивидуальный план.</p>
+      <PageHeader title="Куда поехать">{planningRequestsOpen&&<Link to="/planning/new" className="btn btn-primary">Заказать план путешествия</Link>}</PageHeader>
+      <p className="planner-intro">Найдите направление для следующей поездки.{planningRequestsOpen&&' Запланируйте её самостоятельно или закажите индивидуальный план.'}</p>
 
       <div className="section explore-params">
         <label className="field">

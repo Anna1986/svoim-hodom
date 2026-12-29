@@ -1,3 +1,4 @@
+import { planningRequestsOpen } from '../planningAvailability'
 import '../styles.css'
 import '../design-system.css'
 import '../cabinet.css'
@@ -9,7 +10,7 @@ import '../planner.css'
 import {createRoot} from 'react-dom/client'
 import Compare from './Review'
 import Offline from './Offline'
-import {HashRouter,useLocation} from 'react-router-dom'
+import {HashRouter,Navigate,useLocation} from 'react-router-dom'
 import Password from './password'
 import {useSyncState} from './sync'
 import App from '../App'
@@ -22,6 +23,7 @@ const live=typeof __YANDEX_LIVE__!=='undefined'&&__YANDEX_LIVE__
 function Gate(){
   const s=useSyncState()
   const route=useLocation()
+  if(!planningRequestsOpen&&/^\/planning\/new\/*$/i.test(route.pathname))return <Navigate to="/trips" replace/>
   const home=['/','/trips'].includes(route.pathname)
   if(live)document.querySelector('meta[name=robots]')?.setAttribute('content',home&&!s.user?'index, follow':'noindex, nofollow')
   if(live&&home&&!s.user&&!s.error)return <PublicHome analytics={false}/>

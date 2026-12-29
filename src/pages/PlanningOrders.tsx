@@ -1,3 +1,4 @@
+import { planningRequestsOpen } from '../planningAvailability'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../components/ui'
@@ -42,7 +43,7 @@ export function PlanningOrders({admin=false}:{admin?:boolean}) {
     return (!status||o.status===status)&&`${o.details.destination} ${o.details.origin} ${o.id} ${c?.name||''} ${c?.email||''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
   })
   return <div className="planner-page planning-orders-page"><PageHeader title={admin?'Заказы на составление путешествий':'Мои заявки'} back={admin?'/admin':'/trips'}>
-    {!admin&&<Link to="/planning/new" className="btn btn-primary">Заказать план путешествия</Link>}
+    {planningRequestsOpen&&!admin&&<Link to="/planning/new" className="btn btn-primary">Заказать план путешествия</Link>}
     </PageHeader>
     <p className="planner-intro">{admin?'Новые заявки, пожелания заказчиков и работа над путешествиями.':'Ваши пожелания, статус работы и готовое путешествие — здесь.'}</p>
     {rows&&<div className="planning-counts" aria-label="Количество заявок по статусам">{Object.entries(ORDER_STATUSES).map(([key,label])=><button key={key} aria-pressed={status===key} className={`chip ${status===key?'chip-active':''}`} onClick={()=>setStatus(status===key?'':key)}>{label}: {rows.filter(o=>o.status===key).length}</button>)}</div>}

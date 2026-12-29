@@ -1,3 +1,4 @@
+import { planningRequestsOpen } from '../planningAvailability'
 import { TravelExample } from './TravelExample'
 import { IconSuitcase, IconCompass, IconUser } from './navigationIcons'
 /** Public, deterministic content. Imported by Vite at build time: no DB, auth or browser imports. */
@@ -6,6 +7,10 @@ export const HOME_DESCRIPTION = 'Планируйте путешествия о�
 export const HOME_HEADING = 'Планируйте путешествия своим ходом'
 export const HOME_SUBTITLE = 'Ваш личный помощник в путешествиях. Маршруты, билеты, бронирования и планы на каждый день — в одном приложении.'
 export function PlanningHelpContent({children,footer}: {children?: React.ReactNode;footer?: React.ReactNode}) {
+  if(!planningRequestsOpen)return children||footer ? <section className="section">
+    <div className="form-actions">{children}</div>
+    {footer}
+  </section> : null
   return <section className="section planning-help">
     <h2>Помощь в планировании</h2>
     <p className="muted">Подготовим путешествие под ваши даты, бюджет и интересы: маршрут, проживание, места и план по дням.</p>

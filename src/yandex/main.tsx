@@ -15,9 +15,15 @@ import {useSyncState} from './sync'
 import App from '../App'
 import {requestPersistentStorage} from '../db'
 
+import {PublicHome} from '../components/PublicHome'
+declare const __YANDEX_LIVE__: boolean
+const live=typeof __YANDEX_LIVE__!=='undefined'&&__YANDEX_LIVE__
 function Gate(){
   const s=useSyncState()
   const route=useLocation()
+  const home=['/','/trips'].includes(route.pathname)
+  if(live)document.querySelector('meta[name=robots]')?.setAttribute('content',home&&!s.user?'index, follow':'noindex, nofollow')
+  if(live&&home&&!s.user&&!s.error)return <PublicHome analytics={false}/>
   if(!s.ready) return <p className="route-loading" role="status">Загружаем путешествия…</p>
   if(!s.user) return <main className="main">
     {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <><Password/><Offline/></>}

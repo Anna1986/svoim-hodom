@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {prepare,ready,connect} from '../server/yandex/connect.mjs'
+import {prepare,ready,connect,checkRole,verifyPins} from '../server/yandex/connect.mjs'
 import {gateway} from '../server/yandex/production.mjs'
 import {postbox} from '../server/yandex/postbox.mjs'
 
@@ -29,7 +29,20 @@ test('only one verified Direct snapshot, prepare without invoke, repeat, explici
   assert.throws(()=>ready([]))
   assert.throws(()=>ready([{},{}]))
   await assert.rejects(connect({cloud:'synthetic',ledger:{},request:assert.fail}),/WRONG_LEDGER/)
-  const snapshot=ready([{row_id:'a'.repeat(64),payload:JSON.stringify({historyVersion:1,archiveVerified:true,accounts:6,profiles:6,rows:35})}])
+  const chosen='a'.repeat(64)
+  const marker={row_id:chosen,payload:JSON.stringify({historyVersion:1,archiveVerified:true,accounts:6,profiles:6,rows:35,
+    trips:8,trash:2,items:15,files:7,tombstones:20,historyCounts:{admins:1,support_messages:3,visits:390}})}
+  const snapshot=ready([{row_id:'b'.repeat(64)},marker],chosen)
+  assert.throws(()=>ready([marker,marker],chosen))
+  assert.throws(()=>ready([{...marker,payload:marker.payload.replace('390','391')}],chosen))
+  assert.throws(()=>verifyPins(Buffer.from('{}'),'other',chosen),/LEDGER_HASH/)
+  const uid='00000000-1111-4222-8333-444444444444'
+  const data={'pending-role':{uid},'import-owners':chosen,accounts:{uid},directory:{id:uid}}
+  const tx={get:s=>data[s]}
+  await checkRole(tx)
+  await assert.rejects(checkRole(tx,chosen),/ADMIN_PIN/)
+  data['workspace-role']={uid}
+  await assert.rejects(checkRole(tx),/ROLE_DRIFT/)
   const state={},acl={},resources={},ops={}
   let writes=0
   async function request(url,opt={}){
@@ -59,4 +72,14 @@ test('only one verified Direct snapshot, prepare without invoke, repeat, explici
   await prepare({...config,enable:true})
   assert.equal(writes,n+1)
   assert.ok(state.ops.invoke.done)
+})
+
+import {verify} from '../server/yandex/pages.mjs'
+test('Pages cannot publish a placeholder or gateway without an auth boundary',async()=>{
+  await assert.rejects(verify('https://sh43placeholder.apigw.yandexcloud.net',assert.fail),/match/)
+  const url='https://'+ 'd'.repeat(20)+'.apigw.yandexcloud.net'
+  const send=async(_,init)=>{const r=await gateway({...init,httpMethod:init.method},()=>({statusCode:401}))
+    return new Response(null,{status:r.statusCode,headers:r.headers})}
+  await verify(url,send)
+  await assert.rejects(verify(url,()=>new Response(null,{status:200})))
 })

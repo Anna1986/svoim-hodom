@@ -51,11 +51,11 @@ function analyticsFrame(): Plugin {
 }
 
 /** Build only the deterministic public guest page; keep the existing HashRouter application. */
-function publicHome(): Plugin {
+export function publicHome(analytics=true): Plugin {
   return {
     name: 'public-home-prerender',
     transformIndexHtml(html) {
-      return html.replace('<div id="root"></div>', () => '<div id="root">' + renderToStaticMarkup(createElement(PublicHome)) + '</div>')
+      return html.replace('<div id="root"></div>', () => '<div id="root">' + renderToStaticMarkup(createElement(PublicHome,{analytics})) + '</div>')
     },
   }
 }

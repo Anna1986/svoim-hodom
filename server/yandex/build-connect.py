@@ -23,6 +23,9 @@ assert data['site/index.html'].count(b'https://sh43placeholder.apigw.yandexcloud
 assert all(b'.supabase.co' not in v for v in data.values())
 data['api.zip']=zipped({'index.js':bundle('production.mjs')})
 assert len(data['api.zip'])<3500000
+import base64
+(out/'SH43-Cloud.cjs').write_bytes(b'const EMBED_API="'+base64.b64encode(data['api.zip'])+b'";\n'+
+    bundle('connect-run.mjs','--define:MANIFEST_HASH="'+sha(data['api.zip'])+'"'))
 data['checksums.json']=json.dumps({k:sha(v) for k,v in sorted(data.items())}).encode()
 data['connect.cjs']=bundle('connect-run.mjs','--define:MANIFEST_HASH="'+sha(data['checksums.json'])+'"')
 data['Connect.ps1']=(here/'Connect.ps1').read_bytes().replace(b'@RUNNER@',sha(data['connect.cjs']).encode())

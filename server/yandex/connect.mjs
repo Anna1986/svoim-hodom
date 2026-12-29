@@ -21,19 +21,42 @@ export function spec(function_id,service_account_id){
   }
   return {openapi:'3.0.0',info:{title:name,version:'1.0.0'},paths}
 }
-export function ready(rows){
-  ensure(rows.length===1&&/^[a-f0-9]{64}$/.test(rows[0].row_id),'NEED_ONE_COPY_OK')
-  const m=JSON.parse(rows[0].payload)
-  ensure(m.archiveVerified===true&&m.historyVersion===1&&m.accounts>0&&m.accounts===m.profiles&&m.rows>0,'NOT_READY')
-  return rows[0].row_id
+export function verifyPins(bytes,cloud,snapshot){
+  ensure(hash(bytes)==='54d2675bfd60e67a5386a4ad097c5a1b33f0e7c6278aefdaab7028cd7615de0c','LEDGER_HASH')
+  const ledger=JSON.parse(bytes)
+  ensure(hash([cloud,ledger.folders.id,ledger.databases.id].join('/'))==='81d2734d8204493a6307a2fc92b585e69673c554fe5ae46de75ede812d569461','WRONG_TARGET')
+  ensure(typeof snapshot==='string'&&hash(snapshot)==='48d03a91892465417395b74364255af8b4887b4f43d317522075f683816fc60b','EXPECTED_COPY_REQUIRED')
+  return ledger
 }
-export async function connect({request,mint,cloud,ledger,state,save,lookup,api,enable,log}){
+export function ready(rows,expected){
+  ensure(typeof expected==='string'&&/^[a-f0-9]{64}$/.test(expected),'EXPECTED_COPY_REQUIRED')
+  const matches=rows.filter(r=>r.row_id===expected)
+  ensure(matches.length===1,'MISSING_OR_DUPLICATE_COPY')
+  const m=JSON.parse(matches[0].payload)
+  const h=m.historyCounts
+  ensure(m.archiveVerified===true&&m.historyVersion===1&&m.rows>0&&m.accounts===m.profiles&&
+    [m.trips,m.trash,m.items,m.files,m.tombstones].every(n=>Number.isSafeInteger(n)&&n>=0)&&
+    hash([m.accounts,m.trips+m.trash+m.items+m.files+m.tombstones,m.tombstones,m.files,
+      h?.support_messages,h?.visits,h?.admins].join('/'))==='0c9ab308f8631dd99f3dc3a077bf90ba83195c7e4bbeab3d7cf73da04e473762','NOT_READY')
+  return expected
+}
+export async function checkRole(tx,pin){
+  const uid=(await tx.get('pending-role','admin'))?.uid
+  ensure(typeof uid==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(uid)&&
+    await tx.get('workspace-role','admin')===undefined,'ROLE_DRIFT')
+  const key=await tx.get('import-owners',uid)
+  ensure(typeof key==='string'&&/^[a-f0-9]{64}$/.test(key)&&(await tx.get('accounts',key))?.uid===uid&&
+    (await tx.get('directory',uid))?.id===uid,'OWNER_MISMATCH')
+  if(pin!==undefined)ensure(hash(uid)===pin,'ADMIN_PIN_MISMATCH')
+  // No independent approval means no activation, even on EnableApi.
+}
+export async function connect({request,mint,cloud,ledger,expected,state,save,lookup,api,enable,log}){
   ensure(name===destination(cloud)&&ledger.name===name&&ledger.cloud===cloud&&ledger.buckets?.id===name,'WRONG_LEDGER')
   const folderId=id(ledger.folders?.id)
   id(ledger.databases?.id)
   const {endpoint}=await provision({cloud,name,state:structuredClone(ledger),log,save:()=>{},
     request:(url,opts)=>{ensure(!opts?.method,'DIRECT_RESOURCE_MISSING');return request(url,opts)}})
-  const snapshot=ready(await lookup(endpoint))
+  const snapshot=ready(await lookup(endpoint),expected)
   return prepare({cloud,folderId,ledger,snapshot,endpoint,state,save,request,mint,api,enable,log})
 }
 

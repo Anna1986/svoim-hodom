@@ -1,14 +1,15 @@
 import { defineConfig } from 'vite'
+import { publicHome } from './vite.config'
 import yandex from './vite.yandex.config'
 
 export default defineConfig({
   ...yandex,
-  plugins: [...(yandex.plugins??[]), {
+  plugins: [publicHome(false),...(yandex.plugins??[]), {
     name:'pin-production-api',
     transformIndexHtml(html) {
       const api=process.env.SH43_GATEWAY
       if(!api||!/^https:\/\/[a-z0-9-]+\.apigw\.yandexcloud\.net$/.test(api)||!html.includes("connect-src 'self'"))throw Error('Set SH43_GATEWAY')
-      return html.replace('<head>', '<head><meta name="sh-api" content="'+api+'">')
+      return html.replace('noindex, nofollow','index, follow').replace('<head>', '<head><meta name="sh-api" content="'+api+'">')
         .replace("connect-src 'self'", "connect-src 'self' "+api)
     },
   }],

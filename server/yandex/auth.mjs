@@ -17,7 +17,9 @@ export async function session(tx, authorization, now) {
   const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? '')
   if (!match) invalid()
   const hash = digest(match[1])
-  const modern = await tx.get('sessions', 'access:'+hash)
+  // Route by prefix without an extra read for old callers. A pre-existing
+  // random bearer with the same prefix still falls back to its original key.
+  const modern = match[1].startsWith('v2_') ? await tx.get('sessions', 'access:'+hash) : null
   const key = modern ? 'access:'+hash : hash
   const active = modern ?? await tx.get('sessions', key)
   if (modern) {
@@ -33,7 +35,7 @@ export async function session(tx, authorization, now) {
 // Separate key spaces keep refresh credentials unusable as access bearers,
 // including after rolling back to an older handler.
 async function issue(tx,family,record,uid,now){
-  const token=random(),refresh=random()
+  const token='v2_'+randomBytes(30).toString('base64url'),refresh=random()
   const until=Math.min(now+3600000,record.until)
   const hash=digest(refresh)
   await tx.put('sessions',family,{...record,hash})

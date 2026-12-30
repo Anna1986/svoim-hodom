@@ -4,7 +4,9 @@ const assert=require('node:assert/strict')
 const root='https://svoimhodom.online/'
 const gateway='https://d5d7pj2ge2m2c8ok1avn.c9rejyzt.apigw.yandexcloud.net'
 const sessions=new Map()
-let logins=0,ttl=3600000
+let logins=0,ttl=63000,rotations=0,offset=0
+const now=()=>Date.now()+offset
+const random=()=>require('crypto').randomBytes(32).toString('base64url')
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH})
  try{
@@ -19,13 +21,23 @@ async function run(){
       const body=req.postDataJSON()
       const token=req.headers()['x-sh-session']?.slice(7)
       if(url.pathname==='/v1/login'){
+        if(body.refresh){
+          const old=[...sessions.values()].find(s=>s.refresh===body.refresh)
+          if(!old||now()>=old.deadline)return reply({},401)
+          rotations++
+          delete old.refresh
+          const next={...old,token:random(),refresh:random(),until:Math.min(old.deadline,now()+3600000)}
+          sessions.set(next.token,next)
+          return reply(next)
+        }
         ++logins
-        const user={uid:body.email.startsWith('alice')?'alice':'bob',token:require('crypto').randomBytes(32).toString('base64url'),until:Date.now()+ttl}
+        const user={uid:body.email.startsWith('alice')?'alice':'bob',token:random(),until:now()+ttl}
+        if(body.remember&&ttl>3500)Object.assign(user,{refresh:random(),deadline:now()+30*86400000})
         sessions.set(user.token,user)
         return reply(user)
       }
       const user=sessions.get(token)
-      if(!user||user.until<=Date.now())return reply({},401)
+      if(!user||user.until<=now())return reply({},401)
       if(url.pathname==='/v1/logout'){sessions.delete(token);return reply({})}
       if(url.pathname==='/v1/profile')return reply({name:user.uid})
       if(['/v1/trips','/v1/companions'].includes(url.pathname))return reply({trips:[],next:null})
@@ -44,14 +56,20 @@ async function run(){
   }
   const p=await open()
   await login(p,'alice')
+  await p.waitForResponse(r=>rotations===1&&r.url()===gateway+'/v1/profile'&&r.request().method()==='POST')
+  assert.equal(rotations,1)
+  ttl=3600000
   await p.reload()
   await p.locator('.profile-card,#account').first().waitFor()
   if(process.env.BEFORE){assert.equal(await p.locator('#account').count(),1);console.log('REPRO: login form after refresh, server session still valid',sessions.size);return}
   await p.locator('.profile-name').filter({hasText:'alice'}).waitFor()
   await p.close()
-  const a=await open(),b=await open()
+  offset=3601000
+  await context.addInitScript(ms=>{const time=Date.now;Date.now=()=>time()+ms},offset)
+  const [a,b]=await Promise.all([open(),open()])
   for(const page of [a,b])await page.locator('.profile-name').filter({hasText:'alice'}).waitFor()
   assert.equal(logins,1)
+  assert.equal(rotations,2)
   a.once('dialog',dialog=>dialog.accept())
   await a.getByRole('button',{name:'Выйти',exact:true}).click()
   await b.locator('.profile-card').waitFor({state:'detached'})
@@ -69,7 +87,7 @@ async function run(){
   await b.reload()
   await b.locator('#account').waitFor()
   assert.equal(logins,3)
-  console.log('PASS reload, reopen, cross-tab logout, account switch, revoked session and timeout')
+  console.log('PASS proactive rotation, reload, concurrent reopen after one hour, one rotation across tabs, cross-tab logout, account switch, revoked session and timeout')
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1})

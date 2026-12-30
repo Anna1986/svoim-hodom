@@ -32,7 +32,8 @@ function Gate(){
     <AppNavigation pathname={route.pathname} search={route.search}/>
     <main className="main route-main" id="main-content" tabIndex={-1}>
       <PageHeader title="Вход и настройки"/>
-      {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <><Password/><Offline/></>}
+      {s.error ? <section className="section"><p role="alert">{s.error}</p><button className="btn" onClick={()=>location.reload()}>Войти снова</button></section> : <Password/>}
+      <Offline/>
     </main>
   </div>
   if(!s.user) return <main className="main">

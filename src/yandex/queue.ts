@@ -28,7 +28,8 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
   const grants: Table<Grant, string> = db.table('grants')
   const remote = new WeakSet<IDBTransaction>()
   function check() {
-    if (auth.session()?.token !== identity?.token) throw Object.assign(Error('Session changed'), {status:401})
+    const current=auth.session()
+    if (!current||current.uid!==identity?.uid||(identity.epoch?current.epoch!==identity.epoch:current.token!==identity.token)) throw Object.assign(Error('Session changed'), {status:401})
   }
 
   // WebKit private contexts can reject Blob structured clones in IndexedDB.
@@ -279,6 +280,7 @@ export function replica(db: typeof database, auth: ReturnType<typeof accountClie
     })
   }
   return {
+    invalidateAccess:()=>{accessChecked=false},
     verified:()=>accessChecked,
     async review(){
       return navigator.locks.request(db.name,async()=>{

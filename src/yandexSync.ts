@@ -1,5 +1,5 @@
 // Experimental transport. Not selected by the production Supabase client.
-export type Identity = { uid: string; token: string }
+export type Identity = { uid: string; token: string; epoch?: symbol }
 export type Change = { id: string; kind: 'trip' | 'item'; deleted: boolean; data: Record<string, unknown> }
 export type Operation = { key: string; base: number } & ((Change & { deleted: false }) | { kind: 'item'; id: string; deleted: true; data?: never })
 type RequestPage = { tripId: string; cursor: number; operations: Operation[] }
@@ -53,7 +53,7 @@ export function tripSync(origin: string, session: () => Identity | null, send: t
     if (previous !== cursor || (result.more && cursor === page.cursor)) throw new Error('Invalid sync cursor')
     signal?.throwIfAborted()
     const current = session()
-    if (current?.uid !== uid || current.token !== token) throw new SyncHttpError(401)
+    if (current?.uid !== uid || (identity.epoch ? current.epoch !== identity.epoch : current.token !== token)) throw new SyncHttpError(401)
     await commit(uid, result)
     return result.more
   }

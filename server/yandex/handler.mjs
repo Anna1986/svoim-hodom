@@ -1,6 +1,6 @@
 import { companions } from './companions.mjs'
 import { fileRequest, maxBytes } from './files.mjs'
-import { auth, session } from './auth.mjs'
+import { auth, logout, session } from './auth.mjs'
 import { ApiError, requireInput, sync } from './sync.mjs'
 
 const reply = (statusCode, data) => ({
@@ -63,6 +63,7 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
         return reply(200, await auth(store, route, body, { deliver, now, directory:!!workspace }))
       }
       const result = await store(async tx => {
+        if(route==='logout')return logout(tx,bearer,now)
         const actor = await session(tx, bearer, now)
         if (route === 'trips') {
           const cursor = body.cursor ?? ''
@@ -70,10 +71,6 @@ export function createHandler(store, { clock = Date.now, deliver, limit, objects
           const page = await tx.after('owned/'+actor.uid, cursor, 21)
           const trips = page.slice(0,20)
           return { trips, next: page.length > 20 ? trips.at(-1).id : null }
-        }
-        if (route === 'logout') {
-          await tx.remove('sessions', actor.key)
-          return { signedOut: true }
         }
         return sync(tx, actor.uid, body)
       })

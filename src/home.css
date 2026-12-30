@@ -87,6 +87,9 @@
 .home-examples { padding: 36px var(--inset) 0; }
 .home-examples h2 { font-size: clamp(26px, 3vw, 40px); font-weight: 700; letter-spacing: -.04em; line-height: 1.15; margin: 0 0 20px; text-wrap: balance; }
 .home-cards { display: grid; gap: 20px; }
+@media (scripting: enabled) {
+  .home-cards[data-deferred] .home-art { background-image: none; }
+}
 .home-cards article { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
 .home-cards .home-art { aspect-ratio: 2/1; border-radius: var(--radius) var(--radius) 0 0; }
 .home-card-body { display: flex; flex-direction: column; flex: 1; padding: 16px; }

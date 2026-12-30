@@ -1,5 +1,5 @@
 import { planningRequestsOpen } from '../planningAvailability'
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { TravelExample, ExampleDialog, type ExampleView } from './TravelExample'
 import { routes, shanghai } from '../homeExamples'
 import { days } from '../format'
@@ -37,6 +37,22 @@ function CreateTrip({primary = false}: {primary?: boolean}) {
 
 export function Welcome() {
   const [example, setExample] = useState<ExampleView | null>(null)
+  const cards = useRef<HTMLDivElement>(null)
+  const [showCovers, setShowCovers] = useState(false)
+  useEffect(() => {
+    if (!cards.current || !('IntersectionObserver' in window)) {
+      setShowCovers(true)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setShowCovers(true)
+        observer.disconnect()
+      }
+    })
+    observer.observe(cards.current)
+    return () => observer.disconnect()
+  }, [])
   return <div className="welcome">
     <section className="home-hero" aria-labelledby="home-heading">
       <div className="home-copy">
@@ -58,7 +74,7 @@ export function Welcome() {
     </ul>
     <section className="home-examples" id="examples" aria-labelledby="examples-title" tabIndex={-1}>
       <h2 id="examples-title">Вдохновись новыми маршрутами</h2>
-      <div className="home-cards">
+      <div className="home-cards" ref={cards} data-deferred={!showCovers || undefined}>
         {routes.map(trip => <article key={trip.artwork}>
           <div className="home-art" data-city={trip.artwork} role="img" aria-label={trip.alt}/>
           <div className="home-card-body">

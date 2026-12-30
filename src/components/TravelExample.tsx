@@ -1,8 +1,12 @@
-import { ExampleMap } from './ExampleMap'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { days } from '../format'
 import { type ExampleTrip, shanghai } from '../homeExamples'
 import { formatMoneyTotal, formatTicketPrice, tripBudget, type TicketPrice } from '../money'
+
+const ExampleMap = lazy(() => import('./ExampleMap').then(
+  m => ({default: m.ExampleMap}),
+  () => ({default: () => <p role="status">Не удалось загрузить карту. Проверьте соединение и обновите страницу. Маршрут по дням доступен.</p>}),
+))
 
 const sections = [
   { id: 'flights', icon: 'plane', label: 'Билеты' },
@@ -16,7 +20,10 @@ export type ExampleView = { trip: ExampleTrip; section: typeof sections[number][
 
 export function TravelExample({open}: {open: (view: ExampleView) => void}) {
   return <div className="home-scene">
-    <img className="home-panorama" src="./images/shanghai-pencil.webp" width="1680" height="934"
+    <img className="home-panorama" src="./images/shanghai-pencil.webp"
+      srcSet="./images/shanghai-780.webp 780w, ./images/shanghai-1290.webp 1290w, ./images/shanghai-pencil.webp 1680w"
+      sizes="(min-width: 1440px) 1008px, (min-width: 1000px) 70vw, (min-width: 768px) 62vw, 100vw"
+      width="1680" height="934"
       alt="Вид с набережной Вайтань на башню «Восточная жемчужина» и небоскрёбы Пудуна" fetchPriority="high"/>
     <article className="home-pass" aria-label="Пример путешествия в Шанхай">
       <header>
@@ -110,7 +117,7 @@ export function ExampleDialog({initial, dismiss}: {initial: ExampleView; dismiss
             </div>
           <div aria-live="polite">
             <h3>{section === 'map' ? 'День '+(day+1)+'. ' : ''}{current.title}</h3>
-            {section==='map'?<ExampleMap key={day} trip={trip} day={day}/>:<ol className="example-timeline">{current.visits.map(([time, title, detail]) =>
+            {section==='map'?<Suspense fallback={<p role="status">Загружаем карту…</p>}><ExampleMap key={day} trip={trip} day={day}/></Suspense>:<ol className="example-timeline">{current.visits.map(([time, title, detail]) =>
               <li key={time}><time>{time}</time><div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>}
           </div>
         </>}

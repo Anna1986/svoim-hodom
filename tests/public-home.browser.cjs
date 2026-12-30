@@ -12,6 +12,7 @@ const plain = text => text.replace(/\s+/g,' ').trim()
 
 async function check(browser, engine, width) {
   const unexpected = []
+  let maps = 0
   const context = await browser.newContext({
     serviceWorkers: 'block', viewport: {width, height: width < 600 ? 844 : 960},
     locale: 'ru-RU', hasTouch: width < 768, isMobile: width < 768,
@@ -23,6 +24,7 @@ async function check(browser, engine, width) {
         unexpected.push(req.resourceType())
         return route.abort()
       }
+      if (url.pathname.includes('/ExampleMap-')) maps++
       try {
         await route.fulfill({ path: join(dist, url.pathname === '/' ? 'index.html' : url.pathname) })
       } catch {
@@ -90,7 +92,10 @@ async function check(browser, engine, width) {
         await fits()
       }
       assert.equal(titles.size,count)
+      if (index === 0) assert.equal(maps,0)
       await dialog.getByRole('button',{name:'Карта',exact:true}).click()
+      await dialog.locator('.example-map').waitFor()
+      assert.equal(maps,1)
       assert.equal(await dialog.locator('.example-sections button').count(),index===0?6:2)
       for(let d=0;d<count;d++){
         await days.nth(d).click()

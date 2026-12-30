@@ -52,7 +52,7 @@ export default function Password() {
     {live ? <>
       <h2>{mode==='confirm'?'Новый пароль':mode==='recover'?'Восстановление пароля':'Вход в личный кабинет'}</h2>
       {(mode==='login'||mode==='signup')&&<>
-        <p className="muted">Войдите, чтобы на телефоне и компьютере были одни и те же поездки, события и файлы. После обновления страницы нужно войти снова.</p>
+        <p className="muted">Войдите, чтобы на телефоне и компьютере были одни и те же поездки, события и файлы. Сеанс действует один час.</p>
         <div className="tabs tabs-small">
           <button className={mode==='login'?'tab tab-active':'tab'} disabled={busy} onClick={()=>switchMode('login')}>Вход</button>
           <button className={mode==='signup'?'tab tab-active':'tab'} disabled={busy} onClick={()=>switchMode('signup')}>Регистрация</button>

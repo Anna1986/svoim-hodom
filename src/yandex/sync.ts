@@ -3,7 +3,7 @@ import { accountClient } from '../yandexAuth'
 import { tripSync } from '../yandexSync'
 import { readCabinet } from '../yandexCabinet'
 import { openTestDatabase } from '../db'
-import { remember, restore, forget, current, watch } from './session'
+import { remember, restore, fresh, forget, current, watch } from './session'
 import { forgetView } from './offline-view'
 import { nameProblem } from '../profile'
 import type { SyncState } from '../sync'
@@ -89,6 +89,7 @@ async function synchronize() {
   }
 }
 export function syncNow():Promise<void> {
+  if(state.user&&!account.session())return renew()
   if(running) { schedule(1200); return running }
   running=synchronize().finally(()=>{running=undefined})
   return running
@@ -119,7 +120,7 @@ export async function resolveConflict(review:Review,choice:'local'|'server'){
 export async function signIn(email:string,password:string) {
   try {
     if(client){ location.reload(); return '' }
-    const id=await account.login(email,password)
+    const id=await account.login(email,password,live&&!!navigator.locks)
     await mount(id,email)
     return ''
   } catch(e) {
@@ -133,10 +134,10 @@ async function mount(id:string,email:string){
     window.addEventListener('online',()=>schedule(0))
     window.addEventListener('offline',()=>update({error:message(null)}))
     document.addEventListener('visibilitychange',()=>{
-      if(!account.session())lockSession()
+      if(!account.session())void renew()
       else if(!document.hidden)schedule(0)
     })
-    setTimeout(lockSession,account.remaining())
+
     setInterval(()=>{
       if (!document.hidden && (state.pending || !account.session() || Date.now()-(state.lastSync??0)>=300000)) schedule(0)
     },60000)
@@ -154,14 +155,63 @@ async function mount(id:string,email:string){
       if(account.session()?.token===saved.token)savedId=id
       else if(id)await forget(id)
     }
+    arm()
     update({ready:true})
+}
+
+let expiry:ReturnType<typeof setTimeout>
+let renewal:ReturnType<typeof setTimeout>
+let refreshing=false
+function arm(){
+  clearTimeout(expiry)
+  clearTimeout(renewal)
+  if(!state.user)return
+  const saved=account.snapshot(state.user.email)
+  expiry=setTimeout(()=>void renew(),account.remaining())
+  if(savedId&&saved?.refresh&&saved.deadline&&saved.deadline>saved.until)
+    renewal=setTimeout(()=>void renew(),Math.max(0,account.remaining()-60000))
+}
+async function renew(){
+  if(!state.user)return
+  const id=savedId
+  if(!id)return lockSession()
+  const expired=!account.session()
+  if(expired)update({ready:false})
+  if(refreshing)return
+  refreshing=true
+  try{
+    const next=await fresh(id,account.rotate)
+    if(!state.user||savedId!==id)return
+    await account.resume(next,true)
+    if(!state.user||savedId!==id)return
+    if(!await current(id))return lockSession()
+    arm()
+    if(!state.ready){
+      await running
+      if(!state.user||savedId!==id)return
+      client?.invalidateAccess()
+      await syncNow()
+      if(state.user&&!client?.verified()){
+        update({ready:true,user:null,shared:{},pending:0,error:state.error||message(null)})
+      }else if(state.user)update({ready:true})
+    }
+  }catch(e){
+    if(!state.user||savedId!==id)return
+    if((e as {status?:number}).status===401)return lockSession()
+    if(!account.session()){
+      // Keep encrypted credentials for a later online retry, hide the cabinet.
+      update({user:null,ready:true,shared:{},pending:0,error:message(e)})
+      return
+    }
+    renewal=setTimeout(()=>void renew(),15000)
+  }finally{refreshing=false}
 }
 async function bootstrap(){
   const saved=await restore().catch(()=>null)
   if(!saved){update({ready:true});return}
   savedId=saved.id
   try{
-    await account.resume(saved.value)
+    await account.resume(await fresh(saved.id,account.rotate))
     if(!await current(saved.id))throw Object.assign(Error('Session changed'),{status:401})
     await mount(saved.value.uid,saved.value.email)
   }catch(e){

@@ -1,15 +1,25 @@
 import type { Identity } from './yandexSync'
 
-export type SavedSession = Identity & { until:number; email:string }
+export type SavedSession = Identity & { until:number; email:string; refresh?:string; deadline?:number }
+function credentials(data:SavedSession){
+  const {uid,token,until,refresh,deadline}=data
+  if(typeof uid!=='string'||!uid||typeof token!=='string'||!/^[-_a-zA-Z0-9]{43}$/.test(token)||
+    !Number.isSafeInteger(until)||until<=Date.now())throw Error('Invalid session')
+  if(refresh===undefined&&deadline===undefined)return {uid,token,until}
+  if(typeof refresh!=='string'||!/^[-_a-zA-Z0-9]{43}$/.test(refresh)||refresh===token||
+    typeof deadline!=='number'||!Number.isSafeInteger(deadline)||deadline<until)throw Error('Invalid refresh')
+  return {uid,token,until,refresh,deadline}
+}
 // Only a server-validated live session can be mounted after restoring encrypted storage.
 export function accountClient(origin: string, send: typeof fetch = fetch) {
   const url = new URL(origin)
   if (url.protocol !== 'https:' || origin !== url.origin) throw new Error('Invalid API origin')
-  let active: (Identity & { until: number }) | null = null
+  let active: ReturnType<typeof credentials> | null = null
+  let epoch=Symbol()
   let generation = 0
   function session() {
-    if (active && active.until <= Date.now()) active = null
-    return active && { uid: active.uid, token: active.token }
+    if(!active||active.until<=Date.now())return null
+    return {uid:active.uid,token:active.token,...(active.refresh?{epoch}:{})}
   }
   async function post(path: string, data: object, bearer?: string) {
     const response = await send(origin + '/v1/' + path, {
@@ -20,25 +30,33 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
     if (!response.ok) throw Object.assign(new Error('Account request failed'), { status: response.status })
     return response.json()
   }
-  async function login(email: string, password: string) {
-    const version = ++generation
-    active = null
-    const { uid, token, until } = await post('login', { email, password })
-    if (version !== generation || typeof uid !== 'string' || !uid || typeof token !== 'string' ||
-      !/^[\w-]{43}$/.test(token) || !Number.isSafeInteger(until) || until <= Date.now()) throw new Error('Invalid session')
-    active = { uid, token, until }
-    return uid as string
-  }
-  async function resume(saved:SavedSession) {
+  async function login(email:string,password:string,remember=false){
     const version=++generation
     active=null
-    const {uid,token,until}=saved
-    if(typeof uid!=='string'||!uid||typeof token!=='string'||!/^[-_a-zA-Z0-9]{43}$/.test(token)||
-      !Number.isSafeInteger(until)||until<=Date.now())throw Error('Invalid session')
-    const profile=await post('profile',{},token)
-    if(version!==generation||until<=Date.now()||(profile?.name!==null&&typeof profile?.name!=='string'))
+    const next=credentials(await post('login',{email,password,...(remember?{remember}:{})}))
+    if(version!==generation)throw Error('Session changed')
+    epoch=Symbol()
+    active=next
+    return next.uid
+  }
+  async function rotate(saved:SavedSession):Promise<SavedSession>{
+    if(!saved.refresh||!saved.deadline||saved.deadline<=Date.now())throw Error('Expired')
+    const next=credentials(await post('login',{refresh:saved.refresh}))
+    if(next.uid!==saved.uid||next.deadline!==saved.deadline||!next.refresh||next.refresh===saved.refresh)
+      throw Error('Invalid rotation')
+    return {...next,email:saved.email}
+  }
+  async function resume(saved:SavedSession,continuing=false){
+    const version=continuing?generation:++generation
+    const next=credentials(saved)
+    if(continuing){
+      if(!active?.refresh||active.uid!==next.uid||active.deadline!==next.deadline)throw Error('Session changed')
+    }else active=null
+    const profile=await post('profile',{},next.token)
+    if(version!==generation||next.until<=Date.now()||(profile?.name!==null&&typeof profile?.name!=='string'))
       throw Error('Invalid session')
-    active={uid,token,until}
+    if(!continuing)epoch=Symbol()
+    active=next
   }
   function snapshot(email:string):SavedSession|null {
     return session()&&active?{...active,email}:null
@@ -101,7 +119,7 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
   return {
     remaining:()=>Math.max(0,(active?.until??0)-Date.now()),
     workspace:(action:string,fields:object={})=>authorized('workspace',{...fields,action}),
-    session, login, resume, snapshot, logout, confirm, listTrips, download, upload,
+    session, login, rotate, resume, snapshot, logout, confirm, listTrips, download, upload,
     rename: (name:string) => authorized('profile',{name}),
     profile: async ():Promise<{name:string|null}> => {
       const result=await authorized('profile',{})

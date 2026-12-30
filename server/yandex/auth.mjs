@@ -16,17 +16,71 @@ export function address(value) {
 export async function session(tx, authorization, now) {
   const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? '')
   if (!match) invalid()
-  const key = digest(match[1])
-  const active = await tx.get('sessions', key)
+  const hash = digest(match[1])
+  const modern = await tx.get('sessions', 'access:'+hash)
+  const key = modern ? 'access:'+hash : hash
+  const active = modern ?? await tx.get('sessions', key)
+  if (modern) {
+    const family=await tx.get('sessions',modern.family)
+    if(!family||family.until<=now||family.account!==modern.account||family.generation!==modern.generation)invalid()
+  }
   if (!active || active.until <= now) invalid()
   const account = await tx.get('accounts', active.account)
   if (!account || account.pendingActivation || active.generation !== account.generation) invalid()
   return { uid: account.uid, key }
 }
 
-// For the prototype only. The HTTP boundary keeps these routes disabled unless
-// both a trusted request limiter and a delivery adapter are supplied.
+// Separate key spaces keep refresh credentials unusable as access bearers,
+// including after rolling back to an older handler.
+async function issue(tx,family,record,uid,now){
+  const token=random(),refresh=random()
+  const until=Math.min(now+3600000,record.until)
+  const hash=digest(refresh)
+  await tx.put('sessions',family,{...record,hash})
+  await tx.put('sessions','refresh:'+hash,{family})
+  await tx.put('sessions','access:'+digest(token),{
+    account:record.account,generation:record.generation,until,family
+  })
+  return {uid,token,until,refresh,deadline:record.until}
+}
+
+async function rotate(store,refresh,now){
+  if(typeof refresh!=='string'||!/^[-_a-zA-Z0-9]{43}$/.test(refresh))invalid()
+  const hash=digest(refresh)
+  const result=await store(async tx=>{
+    const link=await tx.get('sessions','refresh:'+hash)
+    if(!link)return null
+    const family=await tx.get('sessions',link.family)
+    if(!family)return null
+    const account=await tx.get('accounts',family.account)
+    if(family.hash!==hash||family.until<=now||!account||account.pendingActivation||account.generation!==family.generation){
+      // Commit replay revocation before returning 401 outside the transaction.
+      await tx.remove('sessions',link.family)
+      return null
+    }
+    return issue(tx,link.family,{account:family.account,generation:family.generation,until:family.until},account.uid,now)
+  })
+  return result??invalid()
+}
+
+export async function logout(tx,bearer,now){
+  const match=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(bearer??'')
+  if(!match)invalid()
+  const key='access:'+digest(match[1])
+  const row=await tx.get('sessions',key)
+  // A sleeping tab can revoke its own family even after its access expired.
+  if(row){
+    await tx.remove('sessions',row.family)
+    await tx.remove('sessions',key)
+  }else{
+    const actor=await session(tx,bearer,now)
+    await tx.remove('sessions',actor.key)
+  }
+  return {signedOut:true}
+}
+
 export async function auth(store, route, body, { deliver, now, directory=false }) {
+  if(route==='login'&&Object.hasOwn(body,'refresh'))return rotate(store,body.refresh,now)
   if (route === 'signup' || route === 'recover') {
     const email = address(body.email)
     const account = digest(email)
@@ -84,6 +138,9 @@ export async function auth(store, route, body, { deliver, now, directory=false }
       const info=await tx.get('directory',record.uid)
       if(info)await tx.put('directory',record.uid,{...info,last_sign_in_at:new Date(now).toISOString()})
     }
+    if(body.remember===true)return issue(tx,'family:'+randomUUID(),{
+      account,generation:record.generation,until:now+30*86400000
+    },record.uid,now)
     await tx.put('sessions', digest(token), { account, generation: record.generation, until })
     return { token, until, uid: record.uid }
   })

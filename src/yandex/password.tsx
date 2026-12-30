@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { forgetView } from './offline-view'
+import { restore, forget } from './session'
 import { account, message, signIn, useSyncState } from './sync'
 
 const live=typeof __YANDEX_LIVE__!=='undefined'&&__YANDEX_LIVE__
@@ -27,7 +28,9 @@ export default function Password() {
           setProblem('Пароли не совпадают')
           return
         }
+        const previous=live?await restore().catch(()=>null):null
         await account.confirm(email.trim(),token,password)
+        if(previous?.value.email.toLowerCase()===email.trim().toLowerCase())await forget(previous.id).catch(()=>{})
         forgetView()
         token=null
         form.reset()
@@ -52,7 +55,7 @@ export default function Password() {
     {live ? <>
       <h2>{mode==='confirm'?'Новый пароль':mode==='recover'?'Восстановление пароля':'Вход в личный кабинет'}</h2>
       {(mode==='login'||mode==='signup')&&<>
-        <p className="muted">Войдите, чтобы на телефоне и компьютере были одни и те же поездки, события и файлы. Сеанс действует один час.</p>
+        <p className="muted">Войдите, чтобы на телефоне и компьютере были одни и те же поездки, события и файлы. Вход сохраняется до 30 дней на этом устройстве. На чужом устройстве выйдите из кабинета после работы.</p>
         <div className="tabs tabs-small">
           <button className={mode==='login'?'tab tab-active':'tab'} disabled={busy} onClick={()=>switchMode('login')}>Вход</button>
           <button className={mode==='signup'?'tab tab-active':'tab'} disabled={busy} onClick={()=>switchMode('signup')}>Регистрация</button>

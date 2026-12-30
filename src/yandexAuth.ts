@@ -1,6 +1,7 @@
 import type { Identity } from './yandexSync'
 
-// Tokens never enter localStorage, IndexedDB, URLs or the analytics frame.
+export type SavedSession = Identity & { until:number; email:string }
+// Only a server-validated live session can be mounted after restoring encrypted storage.
 export function accountClient(origin: string, send: typeof fetch = fetch) {
   const url = new URL(origin)
   if (url.protocol !== 'https:' || origin !== url.origin) throw new Error('Invalid API origin')
@@ -27,6 +28,20 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
       !/^[\w-]{43}$/.test(token) || !Number.isSafeInteger(until) || until <= Date.now()) throw new Error('Invalid session')
     active = { uid, token, until }
     return uid as string
+  }
+  async function resume(saved:SavedSession) {
+    const version=++generation
+    active=null
+    const {uid,token,until}=saved
+    if(typeof uid!=='string'||!uid||typeof token!=='string'||!/^[-_a-zA-Z0-9]{43}$/.test(token)||
+      !Number.isSafeInteger(until)||until<=Date.now())throw Error('Invalid session')
+    const profile=await post('profile',{},token)
+    if(version!==generation||until<=Date.now()||(profile?.name!==null&&typeof profile?.name!=='string'))
+      throw Error('Invalid session')
+    active={uid,token,until}
+  }
+  function snapshot(email:string):SavedSession|null {
+    return session()&&active?{...active,email}:null
   }
   async function listTrips() {
     const identity = session()
@@ -86,7 +101,7 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
   return {
     remaining:()=>Math.max(0,(active?.until??0)-Date.now()),
     workspace:(action:string,fields:object={})=>authorized('workspace',{...fields,action}),
-    session, login, logout, confirm, listTrips, download, upload,
+    session, login, resume, snapshot, logout, confirm, listTrips, download, upload,
     rename: (name:string) => authorized('profile',{name}),
     profile: async ():Promise<{name:string|null}> => {
       const result=await authorized('profile',{})

@@ -3,6 +3,7 @@ import { accountClient } from '../yandexAuth'
 import { tripSync } from '../yandexSync'
 import { readCabinet } from '../yandexCabinet'
 import { openTestDatabase } from '../db'
+import { remember, restore, forget, current, watch } from './session'
 import { forgetView } from './offline-view'
 import { nameProblem } from '../profile'
 import type { SyncState } from '../sync'
@@ -34,7 +35,7 @@ const send:typeof fetch=async(url,init)=>{
 export const account=accountClient(origin,send)
 const flush=tripSync(origin,account.session,send)
 let state: SyncState & {shared:SharedMap; conflict?:boolean} = {
-  ready:true,user:null,syncing:false,pending:0,lastSync:null,error:'',shared:Object.create(null),
+  ready:!live,user:null,syncing:false,pending:0,lastSync:null,error:'',shared:Object.create(null),
 }
 const listeners=new Set<()=>void>()
 function update(patch:Partial<typeof state>) {
@@ -92,9 +93,16 @@ export function syncNow():Promise<void> {
   running=synchronize().finally(()=>{running=undefined})
   return running
 }
+let savedId:string|undefined
+async function discard(){
+  const id=savedId
+  savedId=undefined
+  if(id)await forget(id).catch(()=>{})
+}
 function lockSession(){
   if(!state.user)return
   clearTimeout(timer)
+  void discard()
   forgetView()
   update({user:null,ready:true,error:message({status:401}),shared:{},pending:0,conflict:false})
   void account.logout().catch(()=>{})
@@ -112,6 +120,13 @@ export async function signIn(email:string,password:string) {
   try {
     if(client){ location.reload(); return '' }
     const id=await account.login(email,password)
+    await mount(id,email)
+    return ''
+  } catch(e) {
+    return (e as {status?:number})?.status===401?'Неверная почта или пароль':message(e)
+  }
+}
+async function mount(id:string,email:string){
     const db=openTestDatabase(JSON.stringify([location.origin,id]))
     client=replica(db,account,flush,readCabinet,()=>void changed())
     await db.open()
@@ -130,12 +145,44 @@ export async function signIn(email:string,password:string) {
     // Never mount an old shared cache if the first ACL read failed.
     if(state.user&&!client.verified()){
       update({user:null,ready:true,shared:{},pending:0})
-      void account.logout().catch(()=>{})
-    }else update({ready:true})
-    return ''
-  } catch(e) {
-    return (e as {status?:number})?.status===401?'Неверная почта или пароль':message(e)
+      if(!savedId)void account.logout().catch(()=>{})
+      return
+    }
+    const saved=account.snapshot(email)
+    if(live&&!savedId&&saved&&state.user){
+      const id=await remember(saved).catch(()=>undefined)
+      if(account.session()?.token===saved.token)savedId=id
+      else if(id)await forget(id)
+    }
+    update({ready:true})
+}
+async function bootstrap(){
+  const saved=await restore().catch(()=>null)
+  if(!saved){update({ready:true});return}
+  savedId=saved.id
+  try{
+    await account.resume(saved.value)
+    if(!await current(saved.id))throw Object.assign(Error('Session changed'),{status:401})
+    await mount(saved.value.uid,saved.value.email)
+  }catch(e){
+    const denied=(e as {status?:number}).status===401
+    if(denied)await discard()
+    update({ready:true,user:null,error:denied?'':message(e)})
   }
+}
+if(live){
+  watch(()=>{
+    const id=savedId
+    if(id)void current(id).then(ok=>{
+      if(!ok&&savedId===id){
+        savedId=undefined
+        lockSession()
+      }
+    }).catch(()=>lockSession())
+  })
+  // Confirmation links must reach the password form even with an existing session.
+  if(location.hash.startsWith('#/account/confirm?'))update({ready:true})
+  else void bootstrap()
 }
 export async function syncForHandoff(){
   if(!client||!state.user||!navigator.onLine)throw Error('Для передачи нужен вход и интернет.')
@@ -155,7 +202,9 @@ export async function updateName(name:string){
 export async function signOut(){
   forgetView()
   update({user:null,shared:{},pending:0,conflict:false})
+  const clear=discard()
   try {await account.logout()} catch { /* local bearer already discarded */ }
+  await clear
   location.replace(location.pathname)
   location.reload()
 }

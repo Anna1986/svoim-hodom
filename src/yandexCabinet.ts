@@ -18,9 +18,12 @@ export async function readCabinet(auth:Account, flush:ReturnType<typeof tripSync
     const current=auth.session()
     if(!current || current.token!==identity?.token || current.uid!==identity.uid)throw Error('Session changed')
   }
-  const profile=await auth.profile()
+  // Both reads are authenticated and independent. Keep the session and ACL
+  // checks around all subsequent reads and the atomic snapshot commit.
+  const [profile,owned]=await Promise.all([auth.profile(),auth.listTrips()])
+  checkSession()
   const trips=new Map<string,{trash:boolean; shared:boolean}>()
-  for(const trip of await auth.listTrips())trips.set(trip.id,{trash:trip.trash,shared:false})
+  for(const trip of owned)trips.set(trip.id,{trash:trip.trash,shared:false})
   let after=''
   do {
     const page=await auth.companions('shared',{cursor:after})

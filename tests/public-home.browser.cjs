@@ -90,13 +90,37 @@ async function check(browser, engine, width) {
         await fits()
       }
       assert.equal(titles.size,count)
-      if(!index){
-        await dialog.getByRole('button',{name:'Карта',exact:true}).click()
-        assert.equal(await dialog.locator('.example-map button').count(),5)
-        await dialog.locator('.example-map button').nth(2).click()
-        assert.match(await dialog.locator('h3').innerText(),/Пудун/)
+      await dialog.getByRole('button',{name:'Карта',exact:true}).click()
+      assert.equal(await dialog.locator('.example-sections button').count(),index===0?6:2)
+      for(let d=0;d<count;d++){
+        await days.nth(d).click()
+        const pins=dialog.locator('.example-map button')
+        const events=dialog.locator('.map-events button')
+        const n=await events.count()
+        assert.equal(await pins.count(),n)
+        assert.ok(n>=3)
+        assert.equal(await dialog.locator('h3').innerText(),'День '+(d+1)+'. '+[...titles][d])
         await fits()
-        await screenshot('map')
+        assert.ok(await pins.evaluateAll(nodes=>nodes.every((el,i)=>{
+          const a=el.getBoundingClientRect()
+          const box=el.parentElement.getBoundingClientRect()
+          return a.left>=box.left&&a.right<=box.right&&a.top>=box.top&&a.bottom<=box.bottom&&
+            nodes.slice(i+1).every(other=>{
+              const b=other.getBoundingClientRect()
+              return Math.hypot(a.left-b.left,a.top-b.top)>=a.width
+            })
+        })),city+' day '+(d+1))
+        if(d===[2,1,1,0][index])await screenshot(['Shanghai','Petersburg','Istanbul','Kazan'][index]+'-map')
+        for(let i=0;i<n;i++){
+          await pins.nth(i).click()
+          assert.equal(await events.nth(i).getAttribute('aria-pressed'),'true')
+        }
+        if(!index&&(d===0||d===4)){
+          await dialog.getByText('Приблизить центр').click()
+          assert.equal(await pins.count(),n-1)
+          await events.nth(d===0?0:n-1).click()
+          assert.equal(await pins.count(),n)
+        }
       }
       await page.keyboard.press('Escape')
       await dialog.waitFor({state:'detached'})

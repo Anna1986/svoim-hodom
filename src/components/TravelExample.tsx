@@ -1,3 +1,4 @@
+import { ExampleMap } from './ExampleMap'
 import { useEffect, useRef, useState } from 'react'
 import { days } from '../format'
 import { type ExampleTrip, shanghai } from '../homeExamples'
@@ -77,28 +78,6 @@ function Budget() {
 
 const packing = ['Загранпаспорт', 'Страховка', 'Удобная обувь', 'Лёгкая куртка', 'Переходник для розетки', 'Зарядное устройство']
 
-// Schematic of central Shanghai. Keys follow the five days, no remote tiles or geocoding.
-const points = [
-  ['Набережная Вайтань', 51, 26], ['Сад Юйюань', 54, 60], ['Пудун', 82, 36],
-  ['Французская концессия', 16, 79], ['Народная площадь', 27, 38],
-] as const
-
-function CityMap({day, select}: {day: number; select: (day: number) => void}) {
-  return <>
-    <div className="example-map" role="group" aria-label="Карта центра Шанхая по дням">
-      <svg viewBox="0 0 360 200" preserveAspectRatio="none" aria-hidden="true">
-        <path fill="none" stroke="#fff" strokeWidth="5" d="M0 50L145 42 310 15M0 98L135 75 225 68 360 52M0 158L200 120 360 153M20 0L42 117 63 200M70 0L103 200M118 0L158 200M160 0L184 85 213 200M277 0L300 200M355 0L314 200M0 114L154 170 360 180M0 185L93 127 120 74 149 0"/>
-        <path fill="none" stroke="#aacfed" strokeWidth="26" d="M260 210Q286 138 227 91T224 33Q338 3 370 10"/>
-        <path fill="none" stroke="#aacfed" strokeWidth="5" d="M0 11Q54 50 95 31T210 40"/>
-      </svg>
-      <span>Хуанпу</span>
-      {points.map(([label, x, y], i) => <button key={label} style={{left:x+'%',top:y+'%'}}
-        aria-pressed={i===day} aria-label={'День '+(i+1)+'. '+label} onClick={() => select(i)}>{i+1}</button>)}
-    </div>
-    <p>Схема маршрута. Номера обозначают дни поездки.</p>
-  </>
-}
-
 export function ExampleDialog({initial, dismiss}: {initial: ExampleView; dismiss: () => void}) {
   const ref = useRef<HTMLDialogElement>(null)
   const {trip} = initial
@@ -119,21 +98,20 @@ export function ExampleDialog({initial, dismiss}: {initial: ExampleView; dismiss
         </div>
         <button className="example-close" aria-label="Закрыть пример" onClick={() => ref.current?.close()}>×</button>
       </header>
-      {trip === shanghai && <div className="example-sections" role="group" aria-label="Разделы путешествия">
-        {sections.map(s => <button key={s.id} aria-pressed={section===s.id} onClick={() => setSection(s.id)}>
+      <div className="example-sections" data-compact={trip!==shanghai||undefined} role="group" aria-label="Разделы путешествия">
+        {sections.filter(s=>trip===shanghai||s.id==="plan"||s.id==="map").map(s => <button key={s.id} aria-pressed={section===s.id} onClick={() => setSection(s.id)}>
           <span className="home-icon" data-symbol={s.icon} aria-hidden="true"/>{s.label}
         </button>)}
-      </div>}
+      </div>
       <div className="example-body">
         {(section === 'plan' || section === 'map') && <>
-          {section === 'map' ? <CityMap day={day} select={select}/> :
             <div className="example-days" role="group" aria-label="Дни путешествия">
               {trip.days.map((d,i) => <button key={d.title} aria-pressed={day===i} onClick={() => select(i)}>День {i+1}</button>)}
-            </div>}
+            </div>
           <div aria-live="polite">
             <h3>{section === 'map' ? 'День '+(day+1)+'. ' : ''}{current.title}</h3>
-            <ol className="example-timeline">{current.visits.map(([time, title, detail]) =>
-              <li key={time}><time>{time}</time><div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>
+            {section==='map'?<ExampleMap key={day} trip={trip} day={day}/>:<ol className="example-timeline">{current.visits.map(([time, title, detail]) =>
+              <li key={time}><time>{time}</time><div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>}
           </div>
         </>}
         {(section === 'flights' || section === 'stay') && <Reservations flights={section === 'flights'}/>}

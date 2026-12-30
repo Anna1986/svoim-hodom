@@ -10,7 +10,7 @@ let token = pages?new URLSearchParams(location.hash.split('?')[1]).get('token'):
 if (pages || location.pathname==='/account/confirm') history.replaceState(null,'',pages?'/#/settings':'/#/trips')
 
 export default function Password() {
-  const {user,error}=useSyncState()
+  const {user,error,ready}=useSyncState()
   const [mode,setMode]=useState(token?'confirm':user||(live&&new URLSearchParams(location.hash.split('?')[1]).get('forgot'))?'recover':'login')
   const [email,setEmail]=useState(user?.email??'')
   const [busy,setBusy]=useState(false)
@@ -18,6 +18,7 @@ export default function Password() {
   const [problem,setProblem]=useState('')
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if(!ready||busy)return
     const form=e.currentTarget
     const password=String(new FormData(form).get('password')??'')
     setBusy(true);setProblem('');setNotice('')
@@ -79,7 +80,7 @@ export default function Password() {
       {problem&&<p className="error" role="alert">{problem}</p>}
       {notice&&<p className="notice" role="status">{notice}</p>}
       <div className="form-actions">
-        <button className="btn btn-primary" disabled={busy}>{busy?'Подождите…':mode==='login'?'Войти':mode==='confirm'?'Сохранить пароль':live&&mode==='signup'?'Создать аккаунт':'Прислать ссылку'}</button>
+        <button className="btn btn-primary" disabled={busy||!ready}>{!ready?'Проверяем вход…':busy?'Подождите…':mode==='login'?'Войти':mode==='confirm'?'Сохранить пароль':live&&mode==='signup'?'Создать аккаунт':'Прислать ссылку'}</button>
         {live&&!user&&mode!=='signup'&&<button type="button" className="link-btn" disabled={busy} onClick={()=>switchMode(mode==='login'?'recover':'login')}>
           {mode==='login'?'Забыли пароль?':'← Ко входу'}
         </button>}

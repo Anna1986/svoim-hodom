@@ -118,19 +118,29 @@ export async function resolveConflict(review:Review,choice:'local'|'server'){
   await syncNow()
 }
 export async function signIn(email:string,password:string) {
+  // The form may be unmounted and reopened while the request is in flight.
+  if(!state.ready)return 'Вход уже выполняется.'
+  if(client){ location.reload(); return '' }
+  if(live)update({ready:false})
   try {
-    if(client){ location.reload(); return '' }
     const id=await account.login(email,password,live&&!!navigator.locks)
     await mount(id,email)
     return ''
   } catch(e) {
+    update({ready:true,user:null,shared:{},pending:0})
     return (e as {status?:number})?.status===401?'Неверная почта или пароль':message(e)
   }
 }
 async function mount(id:string,email:string){
+    const restoring=savedId
     const db=openTestDatabase(JSON.stringify([location.origin,id]))
-    client=replica(db,account,flush,readCabinet,()=>void changed())
+    const next=replica(db,account,flush,readCabinet,()=>void changed())
     await db.open()
+    const pending=await next.count()
+    // A logout or account switch in another tab can also occur during DB open.
+    if(restoring&&(restoring!==savedId||!await current(restoring)))
+      throw Object.assign(Error('Session changed'),{status:401})
+    client=next
     window.addEventListener('online',()=>schedule(0))
     window.addEventListener('offline',()=>update({error:message(null)}))
     document.addEventListener('visibilitychange',()=>{
@@ -141,7 +151,7 @@ async function mount(id:string,email:string){
     setInterval(()=>{
       if (!document.hidden && (state.pending || !account.session() || Date.now()-(state.lastSync??0)>=300000)) schedule(0)
     },60000)
-    update({ready:false,user:{id,email,name:''},pending:await client.count()})
+    update({ready:false,user:{id,email,name:''},pending})
     await syncNow()
     // Never mount an old shared cache if the first ACL read failed.
     if(state.user&&!client.verified()){

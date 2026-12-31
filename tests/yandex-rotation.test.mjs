@@ -61,7 +61,7 @@ test('production namespace: fixed horizon, rotation, replay, logout and password
   await rotate(renewed,401)
   const before=await login()
   await request('recover',{email})
-  await request('confirm',{email,password:'new-test-pass',token:link})
+  await request('confirm',{password:'new-test-pass',token:link})
   await check(before,401)
   await rotate(before,401)
 })

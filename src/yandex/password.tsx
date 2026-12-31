@@ -7,6 +7,7 @@ const live=typeof __YANDEX_LIVE__!=='undefined'&&__YANDEX_LIVE__
 const pages=location.pathname==='/' && location.hash.startsWith('#/account/confirm?')
 let token = pages?new URLSearchParams(location.hash.split('?')[1]).get('token'):
   location.pathname==='/account/confirm'?new URLSearchParams(location.hash.slice(1)).get('token'):null
+const resetLink = pages && new URLSearchParams(location.hash.split('?')[1]).get('reset') === '1'
 if (pages || location.pathname==='/account/confirm') history.replaceState(null,'',pages?'/#/settings':'/#/trips')
 
 export default function Password() {
@@ -30,8 +31,8 @@ export default function Password() {
           return
         }
         const previous=live?await restore().catch(()=>null):null
-        await account.confirm(email.trim(),token,password)
-        if(previous?.value.email.toLowerCase()===email.trim().toLowerCase())await forget(previous.id).catch(()=>{})
+        const matches=await account.confirm(resetLink?undefined:email.trim(),token,password,previous?.value.uid)
+        if(previous && (resetLink?matches:previous.value.email.toLowerCase()===email.trim().toLowerCase()))await forget(previous.id).catch(()=>{})
         forgetView()
         token=null
         form.reset()
@@ -69,7 +70,7 @@ export default function Password() {
     </>}
     {error && !user && <p role="alert" className="error">{error}</p>}
     <form key={mode} className="form" onSubmit={submit}>
-      <label className="field"><span>Почта</span><input type="email" required autoComplete="email" readOnly={!!user} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      {!(mode==='confirm'&&resetLink)&&<label className="field"><span>Почта</span><input type="email" required autoComplete="email" readOnly={!!user} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
       {(mode==='login'||mode==='confirm')&&<label className="field"><span>Пароль{mode==='confirm'?' (от 12 символов)':''}</span>
         <input name="password" required type="password" minLength={mode==='confirm'?12:1} maxLength={256} autoComplete={mode==='confirm'?'new-password':'current-password'}/></label>}
       {live&&mode==='confirm'&&<label className="field">

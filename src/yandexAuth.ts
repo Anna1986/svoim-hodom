@@ -110,11 +110,17 @@ export function accountClient(origin: string, send: typeof fetch = fetch) {
     active = null
     if (previous) await post('logout', {}, previous.token)
   }
-  async function confirm(email: string, token: string, password: string) {
+  async function confirm(email: string | undefined, token: string, password: string, savedUid?: string) {
     const result = await post('confirm', { email, token, password })
     if (!result.confirmed) throw new Error('Confirmation failed')
     generation++
     active = null
+    if (!email && savedUid) {
+      const bytes = new TextEncoder().encode(token + ':' + savedUid)
+      const tag = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      return Array.from(tag, b => b.toString(16).padStart(2, '0')).join('') === result.sessionTag
+    }
+    return false
   }
   return {
     remaining:()=>Math.max(0,(active?.until??0)-Date.now()),

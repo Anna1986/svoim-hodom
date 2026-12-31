@@ -423,3 +423,48 @@ test('profile writes are self-only and invitation preview never grants access',a
   assert.equal((await act('alice','active')).active,false)
   assert.equal((await act('eve','info',{token:replacement.token})).status,403)
 })
+
+test('recovery index is single use, account-bound, expiring and transactional', async () => {
+  const {call,put,store,mail,advance}=setup()
+  const email='one@example.invalid',other='two@example.invalid',password='test-only-password'
+  const account=digest(email)
+  for(const address of [email,other])put('accounts',digest(address),{
+    email:address,uid:address===email?'one':'two',generation:3,pendingActivation:true
+  })
+  const request=()=>call('recover',{email})
+  const confirm=(token,extra={})=>call('confirm',{token,password,...extra})
+  const key=token=>'reset:'+digest(token)
+  const get=k=>store(tx=>tx.get('links',k))
+  assert.deepEqual(await call('recover',{email:'absent@example.invalid'}),await request())
+  assert.equal(mail.length,1)
+  const first=mail[0].token
+  assert.equal((await confirm('X'.repeat(43))).status,401)
+  advance(60001)
+  await request()
+  assert.equal(await get(key(first)),undefined)
+  assert.equal((await confirm(first)).status,401)
+  const expired=mail[1].token
+  advance(900000)
+  assert.equal((await confirm(expired)).status,401)
+  await request()
+  const token=mail[2].token
+  assert.equal((await confirm(token,{email:other})).status,401)
+  const broken=createHandler(fn=>store(tx=>fn({...tx,remove:async(s,k)=>{
+    if(k===key(token))throw Error('rollback')
+    await tx.remove(s,k)
+  }})),{limit:()=>true,deliver:()=>{},clock:()=>1060001})
+  assert.equal((await broken({httpMethod:'POST',path:'/v1/confirm',body:JSON.stringify({token,password})})).statusCode,503)
+  assert.equal((await store(tx=>tx.get('accounts',account))).generation,3)
+  assert.equal((await get(key(token))).account,account)
+  const result=await confirm(token)
+  assert.deepEqual(result,{status:200,confirmed:true,sessionTag:digest(token+':one')})
+  assert.equal(await get(key(token)),undefined)
+  assert.equal(await get(account),undefined)
+  assert.equal((await confirm(token)).status,401)
+  assert.equal((await call('login',{email,password})).uid,'one')
+  assert.equal((await store(tx=>tx.get('accounts',digest(other)))).generation,3)
+  // Pre-upgrade mail had only the forward row.
+  put('links',account,{hash:digest(first),issued:1060001,route:'recover'})
+  assert.equal((await confirm(first)).status,401)
+  assert.equal((await confirm(first,{email})).status,200)
+})

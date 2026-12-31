@@ -22,7 +22,7 @@ test('Pages preflight, session isolation and recovery on root',async()=>{
       return {ok:true}
     }})
   await mail({email:'test@example.invalid',route:'recover',token:'synthetic'})
-  assert.equal(link,origin+'/#/account/confirm?token=synthetic')
+  assert.equal(link,origin+'/#/account/confirm?token=synthetic&reset=1')
 })
 
 test('only one verified Direct snapshot, prepare without invoke, repeat, explicit enable',async()=>{

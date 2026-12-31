@@ -92,7 +92,10 @@ export async function auth(store, route, body, { deliver, now, directory=false }
       if (Boolean(current) !== (route === 'recover')) return false
       const previous = await tx.get('links', account)
       if (previous && previous.issued + 60000 > now) return false
-      await tx.put('links', account, { hash: digest(token), issued: now, route })
+      const hash = digest(token)
+      if (previous?.indexed) await tx.remove('links', 'reset:' + previous.hash)
+      if (current) await tx.put('links', 'reset:' + hash, { account, uid: current.uid, generation: current.generation })
+      await tx.put('links', account, { hash, issued: now, route, indexed: !!current })
       return true
     })
     // Never send inside a retryable database callback.
@@ -101,22 +104,32 @@ export async function auth(store, route, body, { deliver, now, directory=false }
   }
   const { password } = body
   requireInput(typeof password === 'string' && password.length <= 256)
-  const email = address(body.email)
-  const account = digest(email)
   if (route === 'confirm') {
-    requireInput(password.length >= 12 && typeof body.token === 'string' && body.token.length === 43)
+    requireInput(password.length >= 12 && typeof body.token === 'string' && /^[\w-]{43}$/.test(body.token))
     const hash = digest(body.token)
-    const check = link => {
+    const key = 'reset:' + hash
+    // Legacy links and registration still require the address. An old client
+    // can also submit an address with a new link, but cannot retarget it.
+    const supplied = Object.hasOwn(body, 'email') ? address(body.email) : undefined
+    async function resolve(tx) {
+      const index = await tx.get('links', key)
+      const account = index?.account ?? (supplied && digest(supplied))
+      if (!account || (supplied && digest(supplied) !== account)) invalid()
+      const link = await tx.get('links', account)
       if (!link || link.hash !== hash || link.issued + 900000 <= now) invalid()
+      if (Boolean(index) !== Boolean(link.indexed) || (index && link.route !== 'recover')) invalid()
+      return { account, link, index }
     }
-    await store(async tx => check(await tx.get('links', account)))
+    await store(resolve)
     const salt = random()
     const verifier = (await deriveKey(password, salt)).toString('base64')
     return store(async tx => {
-      const link = await tx.get('links', account)
-      check(link)
+      const { account, link, index } = await resolve(tx)
       const current = await tx.get('accounts', account)
       if (Boolean(current) !== (link.route === 'recover')) invalid()
+      if (index && (current.uid !== index.uid || current.generation !== index.generation)) invalid()
+      const email = current?.email ?? supplied
+      if (!email || digest(email) !== account) invalid()
       const uid=current?.uid??randomUUID()
       if(directory&&!current)await tx.put('directory',uid,{id:uid,email,created_at:new Date(now).toISOString(),last_sign_in_at:null})
       await tx.put('accounts', account, {
@@ -124,10 +137,13 @@ export async function auth(store, route, body, { deliver, now, directory=false }
         email, salt, verifier,
       })
       await tx.remove('links', account)
-      return { confirmed: true }
+      if (index) await tx.remove('links', key)
+      // Match only the browser's own saved login, without returning an identifier.
+      return { confirmed: true, ...(index && !supplied ? { sessionTag: digest(body.token + ':' + uid) } : {}) }
     })
   }
   if (route !== 'login') throw new ApiError(404, 'not_found')
+  const account = digest(address(body.email))
   const record = await store(tx => tx.get('accounts', account))
   const candidate = await deriveKey(password, record?.salt ?? random())
   if (!record || record.pendingActivation || !timingSafeEqual(candidate, Buffer.from(record.verifier, 'base64'))) invalid()

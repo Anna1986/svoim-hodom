@@ -12,7 +12,7 @@ export function postbox({ sender, origin, iamToken, store, clock, send = fetch }
     await reserve()
     const pages=origin==='https://svoimhodom.online'
     const url = new URL(pages?'/':'/account/confirm', site)
-    url.hash = (pages?'/account/confirm?':'') + new URLSearchParams({ token }).toString()
+    url.hash = (pages?'/account/confirm?':'') + new URLSearchParams(pages && route === 'recover' ? { token, reset: '1' } : { token }).toString()
     const subject = route === 'signup' ? 'Подтверждение регистрации' : 'Восстановление пароля'
     const result = await send('https://postbox.cloud.yandex.net/v2/email/outbound-emails', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
